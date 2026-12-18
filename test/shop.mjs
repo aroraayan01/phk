@@ -23,8 +23,8 @@ const settings = x => form('/admin/settings.php', { delivery_fee: '0', free_over
 ok('catalogue has 8 products', (await catalog()).products.length === 8)
 ok('closed shop refuses orders', (await order()).code === 403)
 for (const p of ['', 'orders.php', 'orders.php?csv=1', 'order.php?ref=x', 'products.php', 'product.php', 'settings.php', 'team.php']) ok(`admin/${p} needs sign-in`, (await call('/admin/' + p, { jar: false })).to === '/admin/login.php')
-ok('wrong password refused', (await form('/admin/login.php', { email: EMAIL, password: 'nope' })).text.includes('do not match'))
-const before = jar; ok('sign in works', (await form('/admin/login.php', { email: EMAIL, password: PASS })).to === '/admin/')
+ok('wrong password refused', (await form('/admin/login.php', { email: EMAIL, password: 'nope' })).text.includes('password is not right'))
+const before = jar; ok('one login: no email box', !(await call('/admin/login.php')).text.includes('name="email"')); ok('one login: the password is enough', (await form('/admin/login.php', { password: PASS })).to === '/admin/')
 ok('session id changes at sign-in', before !== jar)
 ok('form without its token is refused', (await form('/admin/settings.php', { csrf: 'x', shop_open: '1' })).code === 400)
 const t = await order({}, { admin: true }); ok('admin can place a test order while closed', t.code === 200, JSON.stringify(t))
@@ -78,6 +78,10 @@ ok('a script dressed as a photo is refused', (await form('/admin/product.php', b
 r = await form('/admin/product.php', base, [['photo[0]', photo, 'image/webp']]); ok('product with a photo saves', r.to === '/admin/product.php?id=naya-maal', r.text.match(/role="alert">(.*?)<\/div>/)?.[1])
 p = (await catalog()).products.find(z => z.id === 'naya-maal'); ok('it is in the shop', p?.stock.neela.S === 1 && p.stock.neela.M === undefined && p.sizes.join() === 'S,M'); ok('see-through photo stays see-through', p?.flat.length === 0); ok('photo is served', (await call('/' + p.photos.neela, { jar: false })).code === 200)
 await form('/admin/products.php', { do: 'toggle', id: (await call('/admin/products.php')).text.match(/Move Naya Maal up/) && [...(await call('/admin/products.php')).text.matchAll(/name="id" value="(\d+)"/g)].at(-1)[1] }); ok('hide works', !(await catalog()).products.some(z => z.id === 'naya-maal'))
+
+// a second person on the team: now the email is needed
+await form('/admin/team.php', { do: 'add', name: 'Dusra', email: 'two@example.com', new: 'another-pass-1' })
+const first = jar; jar = ''; ok('two logins: email box is back', (await call('/admin/login.php')).text.includes('name="email"')); ok('two logins: password alone is refused', (await form('/admin/login.php', { password: PASS })).text.includes('do not match')); ok('two logins: email and password work', (await form('/admin/login.php', { email: EMAIL, password: PASS })).to === '/admin/'); jar = first
 
 // lockouts
 for (let i = 0; i < 12; i++) await api('track', { ref: 'ZZZZZZ', phone: '9000000000' }); ok('guessing order numbers gets blocked', (await api('track', { ref: 'ZZZZZZ', phone: '9000000000' })).code === 429)

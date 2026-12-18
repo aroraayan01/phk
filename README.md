@@ -21,7 +21,7 @@ A leather shop where you bargain with a talking wallet.
 ## Update the server (WHM Terminal)
     su -s /bin/bash bookmyvessel -c 'cd ~/public_html/pagalhaikya.com && git pull'
 
-Locked out? Run `bin/create-admin.php` with the same email to get a new password.
+Locked out? Run `php bin/set-password.php "new password"`. With one login, the sign-in page asks only for the password.
 
 ## Before opening the shop
 - Replace the sample products, then tick "Open for orders" in Settings.
