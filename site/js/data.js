@@ -1,18 +1,26 @@
-// Products, and everything the wallet says.
-export const PRODUCTS = [
-  { id: 'batua', name: 'Batua', what: 'Bifold wallet', price: 1499, floor: 1099, bg: 'sky', colours: ['tan', 'oxblood', 'black'], says: 'Khaali bhi accha lagta hoon.', size: '11 x 9.4 cm', fits: '8 cards, notes, ek purani photo', eyes: [.33, .29, .47, .295, .066] },
-  { id: 'kandha', name: 'Kandha', what: 'Sling bag', price: 3499, floor: 2599, bg: 'pink', colours: ['oxblood', 'tan', 'black'], says: 'Phone, lipstick, 14 purane bill.', size: '23 x 15.5 x 6 cm', fits: 'Phone, wallet, powerbank, snacks', eyes: [.39, .485, .53, .49, .066] },
-  { id: 'patti', name: 'Patti', what: 'Card holder', price: 799, floor: 549, bg: 'haldi', colours: ['black', 'tan', 'bottle'], says: 'Cash? Woh kya hota hai?', size: '10.4 x 7.6 cm', fits: '6 cards', eyes: [.46, .295, .61, .3, .066] },
-  { id: 'jhola', name: 'Jhola', what: 'Tote bag', price: 4999, floor: 3799, bg: 'mint', colours: ['tan', 'black', 'bottle'], says: 'Dhaniya free mein daal dena.', size: '34 x 29 x 11 cm', fits: 'Laptop, tiffin, poori zindagi', eyes: [.4, .375, .51, .38, .052] },
-  { id: 'peti', name: 'Peti', what: 'Belt', price: 1299, floor: 949, bg: 'haldi', colours: ['tan', 'black'], sizes: ['30', '32', '34', '36', '38', '40'], says: 'Shaadi season hai. Ek hole aur?', size: '3.6 cm wide', fits: 'Pet, khaane se pehle aur baad', eyes: [.53, .345, .67, .345, .06] },
-  { id: 'safar', name: 'Safar', what: 'Passport cover', price: 1199, floor: 849, bg: 'mint', colours: ['oxblood', 'bottle', 'tan'], says: 'Visa ka pata nahi. Cover ready hai.', size: '14.4 x 10 cm', fits: 'Passport, boarding pass, 2 cards', eyes: [.43, .19, .56, .195, .06] },
-  { id: 'daftar', name: 'Daftar', what: 'Laptop sleeve, 14 inch', price: 2499, floor: 1849, bg: 'sky', colours: ['black', 'tan'], says: 'Work from home. Matlab bed se.', size: '35 x 25 cm', fits: '13 and 14 inch laptops', eyes: [.46, .235, .6, .24, .06] },
-  { id: 'chaabi', name: 'Chaabi', what: 'Key ring', price: 449, floor: 299, bg: 'pink', colours: ['bottle', 'oxblood', 'tan'], says: 'Main yahin hoon. Tu dhoond raha hai.', size: '9 x 2.9 cm', fits: '5 keys, 3 of them mystery keys', eyes: [.385, .41, .505, .47, .055] },
-]
-export const COLOURS = { tan: ['Tan', '#b8621f'], oxblood: ['Oxblood', '#5a1016'], black: ['Black', '#17161a'], bottle: ['Bottle green', '#12402f'] }
+// Products come from the admin panel. Everything the wallet says is below.
+const shop = await fetch('api/catalog.php').then(r => (r.ok ? r.json() : Promise.reject())).catch(() => ({ products: [], colours: {}, states: [], open: false, down: true }))
+export const SHOP = shop, PRODUCTS = shop.products, COLOURS = shop.colours
 export const get = id => PRODUCTS.find(p => p.id === id)
-export const img = (id, colour) => `img/p/${id}-${colour}.webp`
+export const img = (id, colour) => get(id).photos[colour]
+export const flat = (p, colour) => (p.flat.includes(colour) ? 'flat' : '')
 export const rs = n => '₹' + Math.round(n).toLocaleString('en-IN')
+export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
+// how many can be bought of one colour and size (9 at most in one order)
+export const left = (p, colour, size) => p.stock[colour]?.[size || ''] ?? 9
+const sizesOf = p => (p.sizes.length ? p.sizes : [null])
+export const colourLeft = (p, colour) => sizesOf(p).some(s => left(p, colour, s) > 0)
+// what to show first: a colour and size that can actually be bought
+export function firstPick(p) {
+  const colour = p.colours.find(c => colourLeft(p, c)), can = sizesOf(p).filter(s => left(p, colour, s) > 0)
+  return { colour: colour || p.colours[0], size: can[Math.floor((can.length - 1) / 2)] ?? null, sold: !colour }
+}
+export async function api(name, body) {
+  try {
+    const r = await fetch(`api/${name}.php`, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-PHK': '1' }, body: JSON.stringify(body) })
+    return { ok: r.ok, ...(await r.json()) }
+  } catch { return { ok: false, error: 'Internet dekh. Server tak baat nahi pahunchi.' } }
+}
 
 // What the wallet says. "/" is a line break, [price] is filled in.
 export const LINES = {
@@ -23,5 +31,10 @@ export const LINES = {
   low: ['Na na./[price] kar.', 'Petrol ka kharcha/nikal. [price].', '[price]./Tera na mera.', 'Tu bhai hai./[price].'],
   last: ['Last price./[price].', 'Bas. [price]./Ab ro mat.'],
   deal: ['Chal,/le ja.', 'Theek hai. Kisi/ko batana mat.', 'Loot liya/mujhe.', 'Done. Ab/bhaag yahan se.'],
+  // checkout: what it asks as each box is tapped
+  ask: { name: 'Naam bata./Asli wala.', phone: 'Phone number de./Spam nahi karunga.', pincode: 'Pincode/bol.', line: 'Kahan/bhejun?', landmark: 'Paas mein/mandir hai?', city: 'Kaunsa/sheher?', state: 'Aur/state?', email: 'Email bhi?/Teri marzi.' },
+  checkout: 'Chal, hisaab/karte hain.', wrong: 'Arre, yeh toh/galat hai.', wait: 'Ruk,/likh raha hoon.', closed: 'Dukaan abhi/khuli nahi.',
+  status: { new: 'Order mil gaya./Cash ready rakh.', confirmed: 'Pack ho/raha hai.', shipped: 'Nikal gaya./Raste mein hai.', delivered: 'Mil gaya na?/Mazaa kar.', cancelled: 'Cancel?/Dil tod diya.', returned: 'Wapas/aa gaya.' },
+  find: 'Order number/bata.', empty: 'Dukaan khaali/hai. Kal aana.',
   poke: ['Oye!', 'Gudgudi/hoti hai.', 'Haath/hata.', 'Bas kar/yaar.', 'MUMMY!', 'Ek baar aur/karke dikha.'],
 }

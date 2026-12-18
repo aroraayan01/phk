@@ -3,7 +3,7 @@
 html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
 html.locked{overflow:hidden}
 body{font:500 17px/1.4 'Anek Latin',system-ui,sans-serif;color:var(--ink);background:var(--sky);overflow-x:hidden}
-button,input{font:inherit;color:inherit}
+button,input,select{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none}
 a{color:inherit;text-decoration:none}
 img{display:block;max-width:100%;height:auto}
@@ -196,3 +196,60 @@ legend{font-weight:600;margin-bottom:6px}
   .buy .acts .btn{flex:1 1 100%}
 }
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}html{scroll-behavior:auto}}
+
+/* photos with a solid background melt into the coloured tile */
+img.flat{mix-blend-mode:multiply}
+.gone{opacity:.4}
+.sz.gone span{text-decoration:line-through}
+.q button:disabled{opacity:.35;cursor:default}
+
+/* checkout and order pages: the wallet on one side, paper on the other */
+.desk{display:grid;grid-template-columns:1fr 1fr;background:#fff}
+.talk{position:sticky;top:0;height:100svh;overflow:hidden;display:grid;grid-template-rows:74px minmax(0,32fr) minmax(0,60fr);grid-template-columns:minmax(0,1fr)}
+.talk canvas{position:absolute;left:50%;bottom:4%;width:min(112%,82svh);aspect-ratio:1300/1040;translate:-47% 0;cursor:pointer}
+.paper{padding:100px clamp(16px,5vw,80px) 60px;min-height:100svh}
+.paper>*{max-width:560px}
+.paper h1{font-size:clamp(34px,4.2vw,60px);font-weight:800;letter-spacing:-.04em;line-height:.95;margin-bottom:20px}
+.paper label{display:block;font-weight:700;margin-bottom:14px}
+.paper label span{font-weight:500}
+.paper input,.paper select{display:block;width:100%;height:54px;margin-top:4px;padding:4px 16px 0;font-size:18px;font-weight:600;background:#fff;border:2px solid var(--ink);border-radius:14px;appearance:none}
+.paper select{background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' fill='none' stroke='%232a0a14' stroke-width='2'/%3E%3C/svg%3E") right 16px center/14px no-repeat #fff}
+.paper input::placeholder{color:#2a0a14a0}
+.paper :is(input,select):focus{outline:3px solid var(--sky);outline-offset:0}
+.paper [aria-invalid=true]{border-color:var(--red)}
+.paper small{display:block;font-size:15px;font-weight:600;color:var(--red)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.problem{color:var(--red);font-weight:700;min-height:1.5em;margin:10px 0}
+.place,#find .btn{width:100%;font-size:21px;padding:18px 20px 15px}
+.testing{background:var(--haldi);font-weight:700;padding:10px 16px 8px;border-radius:12px;margin-bottom:18px}
+.slip{background:#f6f1f2;padding:22px 20px 16px;margin-top:24px;mask:conic-gradient(from 135deg at 50% 0,#000 90deg,#0000 0) 0 0/14px 8px repeat-x,linear-gradient(#000 0 0) 0 7px/100% 100% no-repeat}
+.slip h2{font-size:26px;font-weight:800;letter-spacing:-.03em}
+.slip li{display:grid;grid-template-columns:60px 1fr auto;gap:12px;align-items:center;padding:8px 0;line-height:1.25}
+.slip li>span{border-radius:10px;overflow:hidden}
+.slip dl{border-top:3px dashed var(--ink);margin-top:8px;padding-top:8px}
+.slip dl>div{display:flex;justify-content:space-between;padding:3px 0}
+.slip dd{margin:0;font-weight:700}
+.slip .sum{font-size:32px;font-weight:800;letter-spacing:-.03em;line-height:1.2}
+.slip .sum dd{font-weight:800;color:var(--red)}
+.slip>p{font-size:15px;margin-top:6px}
+.shut,.nothing,.closed #pay,.no-bag #pay{display:none}
+.closed .shut,.no-bag:not(.closed) .nothing{display:block}
+.shut .btn,.nothing .btn{display:inline-block;margin-top:20px}
+.steps{margin:24px 0 0;display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.steps li{border-top:8px solid #e6dcde;padding-top:8px;font-weight:600;line-height:1.15;font-size:16px}
+.steps .did{border-color:var(--red)}
+.steps [aria-current]{font-weight:800}
+.off{font-size:26px;font-weight:800;color:var(--red);margin-top:14px}
+.ship{margin-top:16px}
+.to{margin:20px 0}
+.after,.sure{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.after a.btn,.sure .back{background:var(--haldi)}
+.sure p{width:100%}
+@media(max-width:900px){
+  .desk{grid-template-columns:1fr}
+  .talk{position:relative;height:min(46svh,400px);grid-template-rows:66px minmax(0,34fr) minmax(0,66fr)}
+  .talk canvas{width:min(78%,40svh);bottom:-2%}
+  .paper{padding:28px var(--pad) 44px;min-height:0}
+  .paper>*{margin-inline:auto}
+}
+.tile:has(.flat):hover .pic{translate:none}

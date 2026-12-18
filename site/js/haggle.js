@@ -1,5 +1,5 @@
 // One round of bargaining: a price you drag, three offers, then the wallet's last price.
-import { LINES, rs, img, COLOURS } from './data.js'
+import { LINES, rs, img, flat, esc, firstPick, COLOURS } from './data.js'
 import { Shopkeeper, pick, clamp, still } from './shopkeeper.js'
 import { addToBag } from './bag.js'
 const TRIES = 3, KEY = 'phk.haggle.v1', HOLD = 30 * 60e3
@@ -8,7 +8,7 @@ const save = (id, v) => { try { const a = read(); a[id] = v; sessionStorage.setI
 const nine = n => Math.round(n / 10) * 10 - 1
 
 export class Haggle {
-  constructor(root, product, { colour = product.colours[0], size = null } = {}) {
+  constructor(root, product, { colour = firstPick(product).colour, size = firstPick(product).size } = {}) {
     this.root = root; this.p = product; this.colour = colour; this.size = size
     const $ = this.$ = s => root.querySelector(s)
     this.keeper = new Shopkeeper($('canvas'), $('.words')); this.range = $('input[type=range]')
@@ -82,8 +82,8 @@ export const counter = (p, colour) => `
   <p class="words" aria-live="polite"></p>
   <canvas role="img" aria-label="A leather wallet with googly eyes, talking"></canvas>
   <div class="bargain">
-    <div class="what"><img src="${img(p.id, colour)}" alt="" width="90" height="100"><p><b>${p.name}</b> ${p.what}<br><span class="sticker"></span></p></div>
-    <div class="slide"><output class="tag"></output><input type="range" aria-label="Your price for ${p.name}"></div>
+    <div class="what"><img class="${flat(p, colour)}" src="${img(p.id, colour)}" alt="" width="90" height="100"><p><b>${esc(p.name)}</b> ${esc(p.what)}<br><span class="sticker"></span></p></div>
+    <div class="slide"><output class="tag"></output><input type="range" aria-label="Your price for ${esc(p.name)}"></div>
     <div class="acts"><p class="left"></p><button class="btn take" hidden></button><button class="btn red offer"></button></div>
   </div>
   <div class="bill" role="group" aria-label="Deal">

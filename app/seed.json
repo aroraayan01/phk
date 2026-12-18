@@ -1,0 +1,144 @@
+{
+ "colours": {
+  "tan": [
+   "Tan",
+   "#b8621f"
+  ],
+  "oxblood": [
+   "Oxblood",
+   "#5a1016"
+  ],
+  "black": [
+   "Black",
+   "#17161a"
+  ],
+  "bottle": [
+   "Bottle green",
+   "#12402f"
+  ]
+ },
+ "products": [
+  {
+   "id": "batua",
+   "name": "Batua",
+   "what": "Bifold wallet",
+   "price": 1499,
+   "floor": 1099,
+   "bg": "sky",
+   "colours": [ "tan", "oxblood", "black"
+   ],
+   "says": "Khaali bhi accha lagta hoon.",
+   "size": "11 x 9.4 cm",
+   "fits": "8 cards, notes, ek purani photo",
+   "eyes": [ 0.33, 0.29, 0.47, 0.295, 0.066
+   ]
+  },
+  {
+   "id": "kandha",
+   "name": "Kandha",
+   "what": "Sling bag",
+   "price": 3499,
+   "floor": 2599,
+   "bg": "pink",
+   "colours": [ "oxblood", "tan", "black"
+   ],
+   "says": "Phone, lipstick, 14 purane bill.",
+   "size": "23 x 15.5 x 6 cm",
+   "fits": "Phone, wallet, powerbank, snacks",
+   "eyes": [ 0.39, 0.485, 0.53, 0.49, 0.066
+   ]
+  },
+  {
+   "id": "patti",
+   "name": "Patti",
+   "what": "Card holder",
+   "price": 799,
+   "floor": 549,
+   "bg": "haldi",
+   "colours": [ "black", "tan", "bottle"
+   ],
+   "says": "Cash? Woh kya hota hai?",
+   "size": "10.4 x 7.6 cm",
+   "fits": "6 cards",
+   "eyes": [ 0.46, 0.295, 0.61, 0.3, 0.066
+   ]
+  },
+  {
+   "id": "jhola",
+   "name": "Jhola",
+   "what": "Tote bag",
+   "price": 4999,
+   "floor": 3799,
+   "bg": "mint",
+   "colours": [ "tan", "black", "bottle"
+   ],
+   "says": "Dhaniya free mein daal dena.",
+   "size": "34 x 29 x 11 cm",
+   "fits": "Laptop, tiffin, poori zindagi",
+   "eyes": [ 0.4, 0.375, 0.51, 0.38, 0.052
+   ]
+  },
+  {
+   "id": "peti",
+   "name": "Peti",
+   "what": "Belt",
+   "price": 1299,
+   "floor": 949,
+   "bg": "haldi",
+   "colours": [ "tan", "black"
+   ],
+   "sizes": [ "30", "32", "34", "36", "38", "40"
+   ],
+   "says": "Shaadi season hai. Ek hole aur?",
+   "size": "3.6 cm wide",
+   "fits": "Pet, khaane se pehle aur baad",
+   "eyes": [ 0.53, 0.345, 0.67, 0.345, 0.06
+   ]
+  },
+  {
+   "id": "safar",
+   "name": "Safar",
+   "what": "Passport cover",
+   "price": 1199,
+   "floor": 849,
+   "bg": "mint",
+   "colours": [ "oxblood", "bottle", "tan"
+   ],
+   "says": "Visa ka pata nahi. Cover ready hai.",
+   "size": "14.4 x 10 cm",
+   "fits": "Passport, boarding pass, 2 cards",
+   "eyes": [ 0.43, 0.19, 0.56, 0.195, 0.06
+   ]
+  },
+  {
+   "id": "daftar",
+   "name": "Daftar",
+   "what": "Laptop sleeve, 14 inch",
+   "price": 2499,
+   "floor": 1849,
+   "bg": "sky",
+   "colours": [ "black", "tan"
+   ],
+   "says": "Work from home. Matlab bed se.",
+   "size": "35 x 25 cm",
+   "fits": "13 and 14 inch laptops",
+   "eyes": [ 0.46, 0.235, 0.6, 0.24, 0.06
+   ]
+  },
+  {
+   "id": "chaabi",
+   "name": "Chaabi",
+   "what": "Key ring",
+   "price": 449,
+   "floor": 299,
+   "bg": "pink",
+   "colours": [ "bottle", "oxblood", "tan"
+   ],
+   "says": "Main yahin hoon. Tu dhoond raha hai.",
+   "size": "9 x 2.9 cm",
+   "fits": "5 keys, 3 of them mystery keys",
+   "eyes": [ 0.385, 0.41, 0.505, 0.47, 0.055
+   ]
+  }
+ ]
+}

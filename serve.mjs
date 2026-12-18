@@ -1,16 +1,12 @@
 // Local preview: node serve.mjs, then open http://localhost:8180
-import http from 'http'
+// Uses its own database in ../phk-data, never the live one.
+import { spawn } from 'child_process'
 import fs from 'fs'
 import path from 'path'
 import { fileURLToPath } from 'url'
-const root = path.join(path.dirname(fileURLToPath(import.meta.url)), 'site')
-const types = { html: 'text/html; charset=utf-8', js: 'text/javascript', css: 'text/css', json: 'application/json', svg: 'image/svg+xml', webp: 'image/webp' }
-http.createServer((q, r) => {
-  let f = path.join(root, decodeURIComponent(new URL(q.url, 'http://x').pathname))
-  if (!f.startsWith(root)) { r.writeHead(403); return r.end() }
-  if (f.endsWith(path.sep)) f += 'index.html'
-  fs.readFile(f, (e, d) => {
-    if (e) { r.writeHead(404); return r.end('Not found') }
-    r.writeHead(200, { 'Content-Type': types[f.split('.').pop()] || 'application/octet-stream', 'Cache-Control': 'no-cache' }); r.end(d)
-  })
-}).listen(8180, '127.0.0.1', () => console.log('http://localhost:8180'))
+const here = path.dirname(fileURLToPath(import.meta.url))
+const php = process.env.PHP || (fs.existsSync('C:/php84/php.exe') ? 'C:/php84/php.exe' : 'php')
+console.log('http://localhost:8180  (stop with Ctrl+C)')
+spawn(php, ['-d', 'upload_max_filesize=16M', '-d', 'post_max_size=64M', '-S', 'localhost:8180', '-t', path.join(here, 'site')],
+  { stdio: ['ignore', 'ignore', 'ignore'], env: { ...process.env, PHK_DATA: process.env.PHK_DATA || path.join(here, '../phk-data') } })
+  .on('error', () => console.error('PHP was not found. Set PHP=C:/path/to/php.exe'))

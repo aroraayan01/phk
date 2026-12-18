@@ -1,14 +1,30 @@
-# pagalhaikya.com storefront
+# pagalhaikya.com
 
 A leather shop where you bargain with a talking wallet.
 
-- `site/` is the website. Plain HTML, CSS and JavaScript, no build step.
-- `node serve.mjs` previews it at http://localhost:8180
-- `site/js/data.js` has the products, prices, lowest prices and everything the wallet says.
+- `site/` is the only folder the web can see: the shop, `/admin/` and the small API it uses.
+- `app/` is the back end: plain PHP 8.1+ and SQLite, no framework.
 - `studio/` makes the pictures in Blender 4.1 (`grain.py` once, then `wallet.py`, `products.py`), then `node studio/pack.mjs` converts them.
 
-## Before launch
-- Product names, prices, lowest prices, sizes and "Pure leather" are placeholders to confirm.
-- Product pictures are 3D stand-ins. Replace the files in `site/img/p/` (900 x 1000, transparent WebP) with real photos.
-- Bargaining has to move to a server before checkout opens.
-- Checkout, payments, orders, accounts and the legal pages are not built.
+## Where things live
+- Products, prices, stock, orders and settings are in the database, edited in `/admin/`.
+- Everything the wallet says is in `site/js/data.js`.
+- On the server the database is in `~/phk-data/`, outside the website. Uploaded photos are in `site/uploads/`. Neither is in git, so back both up.
+
+## Run it here
+    PHK_DATA=/some/empty/folder php -S 127.0.0.1:8181 -t site
+    PHK_DATA=/some/empty/folder php bin/create-admin.php you@example.com "Your Name"
+
+## Test it
+    sh test/run.sh      (set PHP=/path/to/php if it is not on the PATH)
+
+## Update the server (WHM Terminal)
+    su -s /bin/bash bookmyvessel -c 'cd ~/public_html/pagalhaikya.com && git pull'
+
+Locked out? Run `bin/create-admin.php` with the same email to get a new password.
+
+## Before opening the shop
+- Replace the sample products, then tick "Open for orders" in Settings.
+- Add the returns, shipping, privacy and contact pages.
+- Move the bargaining to the server: the lowest price is still visible to anyone who looks at the page's data. Orders below it are already refused.
+- Online payment is not built. Orders are cash on delivery.

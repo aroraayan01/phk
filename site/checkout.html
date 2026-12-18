@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Checkout | Pagal Hai Kya?</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,100..800&family=Anek+Devanagari:wght@800&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header id="top"></header>
+<main class="desk">
+  <section class="talk sky"><p class="words" aria-live="polite"></p><canvas role="img" aria-label="A leather wallet with googly eyes, talking"></canvas></section>
+  <section class="paper">
+    <div class="shut"><h1>Dukaan abhi khuli nahi</h1><p>Thaila yahin rahega. Jaldi khol rahe hain.</p><a class="btn red" href="./#shop">Tab tak bargain kar</a></div>
+    <div class="nothing"><h1>Thaila khaali hai</h1><p>Pehle kuch daal, phir hisaab karte hain.</p><a class="btn red" href="./#shop">Dukaan dekh</a></div>
+    <form id="pay" novalidate>
+      <h1>Kahan bhejun?</h1>
+      <p class="testing" hidden>Test mode. Dukaan band hai, yeh sirf tujhe (admin) dikh raha hai.</p>
+      <label>Naam<input name="name" autocomplete="name" maxlength="80" required aria-describedby="name-e"><small id="name-e"></small></label>
+      <label>Mobile number<input name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="16" required aria-describedby="phone-e"><small id="phone-e"></small></label>
+      <label>Ghar number, gali, area<input name="line" autocomplete="street-address" maxlength="200" required aria-describedby="line-e"><small id="line-e"></small></label>
+      <label>Landmark <span>(optional)</span><input name="landmark" maxlength="100" aria-describedby="landmark-e"><small id="landmark-e"></small></label>
+      <div class="pair">
+        <label>Pincode<input name="pincode" inputmode="numeric" autocomplete="postal-code" maxlength="6" required aria-describedby="pincode-e"><small id="pincode-e"></small></label>
+        <label>City<input name="city" autocomplete="address-level2" maxlength="60" required aria-describedby="city-e"><small id="city-e"></small></label>
+      </div>
+      <label>State<select name="state" id="state" autocomplete="address-level1" required aria-describedby="state-e"><option value="">State chun</option></select><small id="state-e"></small></label>
+      <label>Email <span>(optional, order ki copy ke liye)</span><input name="email" type="email" autocomplete="email" maxlength="120" aria-describedby="email-e"><small id="email-e"></small></label>
+      <div class="slip"><h2>Hisaab</h2><ul></ul><dl></dl><p>Cash on delivery. Saamaan aaye, tab paise dena.</p></div>
+      <p class="problem" role="alert"></p>
+      <button class="btn red place">Order pakka</button>
+    </form>
+  </section>
+</main>
+<footer id="foot"></footer>
+<script type="module" src="js/checkout.js"></script>
+</body>
+</html>

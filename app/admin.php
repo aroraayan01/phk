@@ -1,0 +1,41 @@
+<?php
+/* The frame around every admin page. */
+require __DIR__ . '/bootstrap.php';
+
+function head(string $title, string $on = '', ?array $u = null): void
+{
+    header('X-Frame-Options: DENY'); header('Cache-Control: no-store'); header('Referrer-Policy: same-origin');
+    $new = $u ? (int) qv("SELECT COUNT(*) FROM orders WHERE status = 'new' AND test = 0") : 0;
+    $nav = ['' => 'Today', 'orders' => 'Orders', 'products' => 'Products', 'settings' => 'Settings', 'team' => 'Team'];
+    echo '<!doctype html><html lang="en-IN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">',
+        '<title>', h($title), ' | Pagal Hai Kya admin</title><link rel="icon" href="/img/favicon.svg" type="image/svg+xml">',
+        '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>',
+        '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,100..800&display=swap">',
+        '<link rel="stylesheet" href="/css/admin.css"></head><body class="', $u ? 'in' : 'out', '">';
+    if ($u) {
+        echo '<header class="bar"><a class="logo" href="/admin/">pagal hai kya<b>?</b></a><nav>';
+        foreach ($nav as $k => $v) echo '<a href="/admin/', $k === '' ? '' : "$k.php", '"', $k === $on ? ' aria-current="page"' : '', '>', $v, $k === 'orders' && $new ? " <i>$new</i>" : '', '</a>';
+        echo '</nav><div class="who"><a href="/" target="_blank" rel="noopener">View shop</a><form method="post" action="/admin/logout.php">', csrf_field(), '<button>Sign out</button></form></div></header>';
+        if (setting('shop_open') !== '1') echo '<p class="strip">The shop is closed. Customers can look and bargain but cannot order. Orders you place now are test orders. <a href="/admin/settings.php">Open the shop</a></p>';
+    }
+    echo '<main>';
+    foreach ($_SESSION['flash'] ?? [] as [$type, $msg]) echo '<p class="flash ', h($type), '" role="status">', h($msg), '</p>';
+    unset($_SESSION['flash']);
+}
+function foot(): void { echo '</main></body></html>'; }
+function pill(string $s): string { return '<span class="pill ' . h($s) . '">' . h(STATUSES[$s] ?? $s) . '</span>'; }
+function field(string $label, string $name, $value, string $attrs = '', string $hint = ''): string
+{
+    return '<label class="f"><span>' . $label . '</span><input name="' . $name . '" value="' . h($value) . '" ' . $attrs . '>' . ($hint !== '' ? "<small>$hint</small>" : '') . '</label>';
+}
+function orders_table(array $rows): void
+{
+    if (!$rows) { echo '<p class="none">No orders here yet.</p>'; return; }
+    echo '<div class="scroll"><table><thead><tr><th>Order</th><th>Customer</th><th>Items</th><th class="n">Total</th><th>Status</th></tr></thead><tbody>';
+    foreach ($rows as $o) {
+        echo '<tr><td><a class="go" href="/admin/order.php?ref=', h($o['ref']), '">', h($o['ref']), '</a>', $o['test'] ? ' <span class="pill test">Test</span>' : '', '<br><small>', when($o['created_at']), '</small></td>',
+            '<td>', h($o['name']), '<br><small>', h($o['city']), '</small></td><td>', h($o['what']), '</td><td class="n">', rs((int) $o['total']), '</td><td>', pill($o['status']), '</td></tr>';
+    }
+    echo '</tbody></table></div>';
+}
+const ORDER_ROW = "SELECT o.*, (SELECT group_concat(i.name || CASE WHEN i.qty > 1 THEN ' x ' || i.qty ELSE '' END, ', ') FROM order_items i WHERE i.order_id = o.id) what FROM orders o";
