@@ -1,0 +1,24 @@
+# The website lives in site/. Everything else in this repo stays private.
+Options -Indexes
+RewriteEngine On
+
+# cPanel needs this folder to renew the HTTPS certificate
+RewriteRule ^\.well-known(/|$) - [L]
+
+# one address: https://pagalhaikya.com
+RewriteCond %{HTTPS} !=on [OR]
+RewriteCond %{HTTP_HOST} ^www\. [NC]
+RewriteRule ^ https://pagalhaikya.com%{REQUEST_URI} [R=302,L]
+
+RewriteCond %{REQUEST_URI} !^/site/
+RewriteRule ^(.*)$ site/$1 [L]
+
+AddType image/webp .webp
+<IfModule mod_headers.c>
+  <FilesMatch "\.(html|js|css|json)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+  <FilesMatch "\.(webp|svg)$">
+    Header set Cache-Control "public, max-age=86400"
+  </FilesMatch>
+</IfModule>

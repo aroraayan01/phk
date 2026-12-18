@@ -1,0 +1,7 @@
+// Textures: the pressed "?" stamp and the till receipt that works as the wallet's tongue.
+import { createRequire } from 'module'
+const sharp = createRequire('file:///C:/Grapout projects/richlywise/package.json')('sharp')
+const q = `<path d="M30 40 A30 30 0 1 1 72 66 Q60 73 60 92" fill="none" stroke="#fff" stroke-width="21" stroke-linecap="butt"/><circle cx="60" cy="119" r="12.5" fill="#fff"/>`
+await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1000" viewBox="0 0 120 150"><rect width="120" height="150" fill="#000"/>${q}</svg>`)).blur(2.2).png().toFile('stamp.png')
+const rows = Array.from({ length: 13 }, (_, i) => `<rect x="60" y="${300 + i * 62}" width="${[260, 330, 210, 290][i % 4]}" height="15" fill="#3b3b40"/><rect x="${640 - [110, 90, 130][i % 3]}" y="${300 + i * 62}" width="${[110, 90, 130][i % 3]}" height="15" fill="#3b3b40"/>`).join('')
+await sharp(Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="700" height="1500"><rect width="700" height="1500" fill="#fbfaf5"/><text x="350" y="190" font-family="Courier New" font-weight="700" font-size="66" text-anchor="middle" fill="#2c2c31">PAGAL HAI KYA?</text>${rows}<rect x="60" y="1130" width="580" height="5" fill="#3b3b40"/><text x="60" y="1230" font-family="Courier New" font-weight="700" font-size="74" fill="#2c2c31">TOTAL</text><text x="640" y="1230" font-family="Courier New" font-weight="700" font-size="74" text-anchor="end" fill="#2c2c31">KAM</text></svg>`)).flop().rotate(90).png().toFile('receipt.png')
