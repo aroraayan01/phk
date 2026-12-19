@@ -30,13 +30,14 @@ function db(): PDO
 }
 
 // To change the database later: raise SCHEMA and add the SQL under the new number.
-const SCHEMA = 1;
+const SCHEMA = 2;
 function migrate(PDO $pdo): void
 {
     if ((int) $pdo->query('PRAGMA user_version')->fetchColumn() >= SCHEMA) return;
     $pdo->exec('BEGIN IMMEDIATE');
     $v = (int) $pdo->query('PRAGMA user_version')->fetchColumn();
     if ($v < 1) { $pdo->exec((string) file_get_contents(__DIR__ . '/schema.sql')); seed($pdo); }
+    if ($v < 2) $pdo->exec("CREATE TABLE waiting (phone TEXT PRIMARY KEY, items TEXT NOT NULL DEFAULT '[]', at TEXT NOT NULL DEFAULT (datetime('now')))");   // people who want to know when the shop opens
     $pdo->exec('PRAGMA user_version = ' . SCHEMA);
     $pdo->exec('COMMIT');
 }
@@ -85,6 +86,7 @@ const SETTINGS = [
     'grievance_name'  => '',
     'grievance_role'  => 'Grievance Officer',
     'policies_live'   => '0',
+    'waiting_list'    => '1',   // while the shop is closed, people can leave a number
 ];
 // What still has to be filled in before the policy pages can be shown.
 function policy_gaps(): array
@@ -117,6 +119,14 @@ function post(string $k, string $d = ''): string { return isset($_POST[$k]) && i
 function get(string $k, string $d = ''): string { return isset($_GET[$k]) && is_string($_GET[$k]) ? trim($_GET[$k]) : $d; }
 function is_post(): bool { return ($_SERVER['REQUEST_METHOD'] ?? '') === 'POST'; }
 function redirect(string $url): never { header('Location: ' . $url); exit; }
+// 10 digits, or '' if it is not an Indian mobile number
+function mobile(string $s): string
+{
+    $n = (string) preg_replace('/\D/', '', $s);
+    if (strlen($n) === 12 && str_starts_with($n, '91')) $n = substr($n, 2);
+    if (strlen($n) === 11 && $n[0] === '0') $n = substr($n, 1);
+    return preg_match('/^[6-9]\d{9}$/', $n) ? $n : '';
+}
 function ip(): string { return substr((string) ($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45); }
 function when(?string $utc, string $f = 'j M Y, g:i a'): string { return $utc ? date($f, strtotime($utc . ' UTC')) : ''; }
 function clip(string $s, int $max): string { return mb_substr(trim(preg_replace('/\s+/u', ' ', $s) ?? ''), 0, $max); }
@@ -155,6 +165,17 @@ function send_mail(string $to, string $subject, string $body): void
 const STATES = ['Andaman and Nicobar Islands', 'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chandigarh', 'Chhattisgarh', 'Dadra and Nagar Haveli and Daman and Diu',
     'Delhi', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jammu and Kashmir', 'Jharkhand', 'Karnataka', 'Kerala', 'Ladakh', 'Lakshadweep', 'Madhya Pradesh', 'Maharashtra',
     'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Puducherry', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal'];
+
+// Can any colour and size of this product be bought? A colour without a stock row is not counted, so it can.
+function any_stock(int $id): bool
+{
+    $sizes = json_decode((string) qv('SELECT sizes FROM products WHERE id = ?', [$id]), true) ?: [''];
+    foreach (q('SELECT ckey FROM colours WHERE product_id = ?', [$id])->fetchAll(PDO::FETCH_COLUMN) as $c) foreach ($sizes as $s) {
+        $n = qv('SELECT qty FROM stock WHERE product_id = ? AND ckey = ? AND size = ?', [$id, $c, (string) $s]);
+        if ($n === false || (int) $n > 0) return true;
+    }
+    return false;
+}
 
 /* ------------------------------------------------------------------- orders */
 

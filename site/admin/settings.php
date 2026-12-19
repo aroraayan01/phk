@@ -3,7 +3,7 @@ require __DIR__ . '/../../app/admin.php';
 $u = admin();
 $phone = fn(string $s) => substr((string) preg_replace('/\D/', '', $s), -10);
 if (is_post()) {
-    $new = ['shop_open' => post('shop_open') === '1' ? '1' : '0', 'support_phone' => $phone(post('support_phone')), 'blocked_pins' => preg_replace('/[^0-9,]/', '', post('blocked_pins'))];
+    $new = ['shop_open' => post('shop_open') === '1' ? '1' : '0', 'support_phone' => $phone(post('support_phone')), 'waiting_list' => post('waiting_list') === '1' ? '1' : '0', 'blocked_pins' => preg_replace('/[^0-9,]/', '', post('blocked_pins'))];
     foreach (['delivery_fee', 'free_over', 'return_days', 'refund_days'] as $k) $new[$k] = (string) (int) preg_replace('/\D/', '', post($k));
     foreach (['notify_email' => 120, 'support_email' => 120, 'business_name' => 80, 'gstin' => 20, 'delivery_days' => 20, 'grievance_name' => 80, 'grievance_role' => 60] as $k => $max) $new[$k] = clip(post($k), $max);
     $new['return_courier'] = post('return_courier') === 'us' ? 'us' : 'customer'; $new['policies_live'] = post('policies_live') === '1' ? '1' : '0';
@@ -22,7 +22,8 @@ head('Settings', 'settings', $u); ?>
 <form method="post" class="narrow"><?= csrf_field() ?>
   <div class="card"><h2>Shop</h2>
     <label class="check big"><input type="checkbox" name="shop_open" value="1" <?= setting('shop_open') === '1' ? 'checked' : '' ?>> Open for orders</label>
-    <p><small>When this is off, customers can look and bargain but cannot order.<?= $samples ? " You still have $samples sample " . ($samples === 1 ? 'product' : 'products') . ' showing.' : '' ?></small></p></div>
+    <p><small>When this is off, customers can look and bargain but cannot order.<?= $samples ? " You still have $samples sample " . ($samples === 1 ? 'product' : 'products') . ' showing.' : '' ?></small></p>
+    <label class="check"><input type="checkbox" name="waiting_list" value="1" <?= setting('waiting_list') === '1' ? 'checked' : '' ?>> While it is closed, let people leave a number for opening day</label></div>
   <div class="card"><h2>Delivery</h2>
     <div class="pair"><?= field('Delivery charge (₹)', 'delivery_fee', setting('delivery_fee'), 'inputmode="numeric"', '0 means free.') ?><?= field('Free above (₹)', 'free_over', setting('free_over'), 'inputmode="numeric"', '0 means no limit.') ?></div>
     <?= field("Pincodes you don't deliver to", 'blocked_pins', setting('blocked_pins'), 'placeholder="744, 682555"', 'Separate with commas. 744 blocks every pincode that starts with 744.') ?></div>

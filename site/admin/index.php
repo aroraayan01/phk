@@ -14,6 +14,7 @@ head('Today', '', $u); ?>
   <a href="/admin/orders.php"><b><?= $count('created_at >= ?', [$day]) ?></b>orders today</a>
   <a href="/admin/orders.php"><b><?= rs($sold) ?></b>sold this month</a>
 </div>
+<?php if ($w = (int) qv('SELECT COUNT(*) FROM waiting')): ?><p class="flash"><?= $w ?> <?= $w === 1 ? 'person is' : 'people are' ?> waiting for the shop to open. <a href="/admin/waiting.php">See what they want</a></p><?php endif ?>
 <?php if ($samples): ?><p class="flash warn"><?= $samples ?> sample <?= $samples === 1 ? 'product is' : 'products are' ?> still showing in the shop. <a href="/admin/products.php">Replace or hide them</a> before you open.</p><?php endif ?>
 <?php if ($low): ?><h2>Running low</h2><ul class="low"><?php foreach ($low as $l): ?>
   <li><a href="/admin/product.php?id=<?= h($l['slug']) ?>"><?= h($l['name']) ?></a> <?= h($l['colour'] . ($l['size'] !== '' ? ', ' . $l['size'] : '')) ?> <b><?= $l['qty'] ? $l['qty'] . ' left' : 'Sold out' ?></b></li><?php endforeach ?></ul><?php endif ?>

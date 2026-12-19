@@ -1,0 +1,7 @@
+User-agent: *
+Disallow: /admin/
+Disallow: /api/order.php
+Disallow: /api/track.php
+Disallow: /api/waiting.php
+
+Sitemap: https://pagalhaikya.com/sitemap.xml

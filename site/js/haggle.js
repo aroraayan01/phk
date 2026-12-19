@@ -2,6 +2,7 @@
 import { LINES, rs, img, flat, esc, firstPick, COLOURS } from './data.js'
 import { Shopkeeper, pick, clamp, still } from './shopkeeper.js'
 import { addToBag } from './bag.js'
+import { openCard } from './share.js'
 const TRIES = 3, KEY = 'phk.haggle.v1', HOLD = 30 * 60e3
 const read = () => { try { return JSON.parse(sessionStorage.getItem(KEY)) || {} } catch { return {} } }
 const save = (id, v) => { try { const a = read(); a[id] = v; sessionStorage.setItem(KEY, JSON.stringify(a)) } catch {} }
@@ -21,6 +22,7 @@ export class Haggle {
     $('.take').addEventListener('click', () => this.deal(this.st.ask))
     $('.again').addEventListener('click', () => this.reset())
     $('.put').addEventListener('click', () => this.put())
+    $('.brag').addEventListener('click', () => openCard(this.p, this.colour, this.st.deal))
     this.show(); this.state()
     if (st.deal) this.deal(st.deal, true)
     else setTimeout(() => { if (!this.touched) this.keeper.say(LINES.hello[0]) }, 500)
@@ -89,7 +91,7 @@ export const counter = (p, colour) => `
   <div class="bill" role="group" aria-label="Deal">
     <dl><div><dt class="bill-name"></dt><dd class="bill-list"></dd></div><div><dt>Tera bargain</dt><dd class="bill-off"></dd></div><div class="sum"><dt>Final</dt><dd class="bill-total"></dd></div></dl>
     <p>30 minute tak yehi price. Phir mood badal jayega.</p>
-    <button class="btn red put">Thaile mein daal</button><button class="link again">Phir se bargain karunga</button>
+    <button class="btn red put">Thaile mein daal</button><button class="btn brag">Dosto ko jala</button><button class="link again">Phir se bargain karunga</button>
   </div>`
 
 export function openHaggle(p, colour, size) {

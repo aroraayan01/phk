@@ -169,7 +169,7 @@ legend{font-weight:600;margin-bottom:6px}
   .stage{--bar:188px}
   .bargain{grid-template-columns:1fr auto;gap:6px 14px}
   .slide{grid-column:1/-1;grid-row:1;height:66px}
-  .done canvas{translate:-46% calc(var(--bar) - 340px)}
+  .done canvas{translate:-46% calc(var(--bar) - 392px)}
 }
 @media(max-width:640px){
   body{font-size:16px}
@@ -177,7 +177,7 @@ legend{font-weight:600;margin-bottom:6px}
   #top nav a{display:none}
   .stage{grid-template-rows:70px minmax(0,30fr) minmax(0,50fr) auto;min-height:560px}
   .stage canvas{height:auto;width:122vw;bottom:calc(var(--bar) - 5vw)}
-  .stage.done{grid-template-rows:70px minmax(0,20fr) minmax(0,60fr) auto}
+  .stage.done{grid-template-rows:70px minmax(0,15fr) minmax(0,65fr) auto}
   .bargain{padding-bottom:16px}
   .what{font-size:15px}.what img{width:46px}.sticker{font-size:19px}
   .bargain:has(.take:not([hidden])) .what{display:none}
@@ -262,3 +262,13 @@ img.flat{mix-blend-mode:multiply}
 .policy mark{background:var(--haldi);padding:2px 6px 0;border-radius:5px;font-weight:700}
 .policy .others{display:flex;flex-wrap:wrap;gap:6px 18px;font-weight:700;margin-bottom:26px}.policy .others [aria-current]{text-decoration:none;color:var(--red)}
 .policy dl div{display:grid;grid-template-columns:130px 1fr;gap:12px;padding:9px 0 7px;border-top:2px dashed #2a0a1440}.policy dt{font-weight:700}.policy dd{margin:0}
+
+/* closed shop */
+.shut form{margin-top:22px}.shut form .btn{width:100%;font-size:20px;padding:16px 20px 13px}.thanks{font-weight:800;font-size:22px;line-height:1.1;margin-top:20px}
+.shut .plainbtn{background:var(--haldi)}
+/* deal card */
+.bill .brag{background:var(--haldi);margin-top:8px}
+.card{margin:auto;background:#fff;border-radius:24px;padding:16px;width:min(380px,calc(100% - 24px));max-height:calc(100% - 24px);text-align:center}
+.card[open]{display:flex;flex-direction:column;gap:12px;animation:pop .3s cubic-bezier(.3,1.5,.5,1)}
+.card img{border-radius:14px;min-height:0;flex:1 1 auto;object-fit:contain;max-height:62svh}
+.card .row{display:grid;gap:8px}.card .btn{width:100%}.card .btn:not(.red){background:var(--haldi)}

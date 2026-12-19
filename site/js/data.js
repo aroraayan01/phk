@@ -35,6 +35,6 @@ export const LINES = {
   ask: { name: 'Naam bata./Asli wala.', phone: 'Phone number de./Spam nahi karunga.', pincode: 'Pincode/bol.', line: 'Kahan/bhejun?', landmark: 'Paas mein/mandir hai?', city: 'Kaunsa/sheher?', state: 'Aur/state?', email: 'Email bhi?/Teri marzi.' },
   checkout: 'Chal, hisaab/karte hain.', wrong: 'Arre, yeh toh/galat hai.', wait: 'Ruk,/likh raha hoon.', closed: 'Dukaan abhi/khuli nahi.',
   status: { new: 'Order mil gaya./Cash ready rakh.', confirmed: 'Pack ho/raha hai.', shipped: 'Nikal gaya./Raste mein hai.', delivered: 'Mil gaya na?/Mazaa kar.', cancelled: 'Cancel?/Dil tod diya.', returned: 'Wapas/aa gaya.' },
-  find: 'Order number/bata.', policy: { returns: 'Wapas?/Theek hai yaar.', shipping: 'Aa raha hoon./Raste mein hoon.', privacy: 'Tera raaz,/mera raaz.', terms: 'Padh le./Koi nahi padhta.', contact: 'Haan bol./Sun raha hoon.' }, empty: 'Dukaan khaali/hai. Kal aana.',
+  waiting: 'Pehla message/tujhe hi.', find: 'Order number/bata.', policy: { returns: 'Wapas?/Theek hai yaar.', shipping: 'Aa raha hoon./Raste mein hoon.', privacy: 'Tera raaz,/mera raaz.', terms: 'Padh le./Koi nahi padhta.', contact: 'Haan bol./Sun raha hoon.' }, empty: 'Dukaan khaali/hai. Kal aana.',
   poke: ['Oye!', 'Gudgudi/hoti hai.', 'Haath/hata.', 'Bas kar/yaar.', 'MUMMY!', 'Ek baar aur/karke dikha.'],
 }

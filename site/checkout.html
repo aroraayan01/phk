@@ -14,7 +14,11 @@
 <main class="desk">
   <section class="talk sky"><p class="words" aria-live="polite"></p><canvas role="img" aria-label="A leather wallet with googly eyes, talking"></canvas></section>
   <section class="paper">
-    <div class="shut"><h1>Dukaan abhi khuli nahi</h1><p>Thaila yahin rahega. Jaldi khol rahe hain.</p><a class="btn red" href="./#shop">Tab tak bargain kar</a></div>
+    <div class="shut"><h1>Dukaan abhi khuli nahi</h1><p>Thaila yahin rahega. Jaldi khol rahe hain.</p>
+      <form id="wait" novalidate hidden><label>Number de, khulte hi bata dunga<input name="phone" type="tel" inputmode="numeric" autocomplete="tel-national" maxlength="16" required aria-describedby="wait-e"><small id="wait-e" role="alert"></small></label><button class="btn red">Bata dena</button>
+      <p class="agree">We save your number and what is in your bag. You get one message when we open, then we delete it.</p></form>
+      <p class="thanks" role="status" hidden>Ho gaya. Khulte hi message aayega.</p>
+      <a class="btn plainbtn" href="./#shop">Tab tak bargain kar</a></div>
     <div class="nothing"><h1>Thaila khaali hai</h1><p>Pehle kuch daal, phir hisaab karte hain.</p><a class="btn red" href="./#shop">Dukaan dekh</a></div>
     <form id="pay" novalidate>
       <h1>Kahan bhejun?</h1>

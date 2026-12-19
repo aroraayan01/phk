@@ -6,7 +6,7 @@ function head(string $title, string $on = '', ?array $u = null): void
 {
     header('X-Frame-Options: DENY'); header('Cache-Control: no-store'); header('Referrer-Policy: same-origin');
     $new = $u ? (int) qv("SELECT COUNT(*) FROM orders WHERE status = 'new' AND test = 0") : 0;
-    $nav = ['' => 'Today', 'orders' => 'Orders', 'products' => 'Products', 'settings' => 'Settings', 'team' => 'Team'];
+    $nav = ['' => 'Today', 'orders' => 'Orders', 'products' => 'Products', 'waiting' => 'Waiting list', 'settings' => 'Settings', 'team' => 'Team'];
     echo '<!doctype html><html lang="en-IN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">',
         '<title>', h($title), ' | Pagal Hai Kya admin</title><link rel="icon" href="/img/favicon.svg" type="image/svg+xml">',
         '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>',

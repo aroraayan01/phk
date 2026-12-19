@@ -70,7 +70,7 @@ if (is_post()) {
     }
 }
 head($p ? $p['name'] : 'Add a product', 'products', $u); ?>
-<div class="top"><h1><?= $p ? h($p['name']) : 'Add a product' ?></h1><?php if ($p && $p['active']): ?><a class="btn" href="/product.html?p=<?= h($p['slug']) ?>" target="_blank" rel="noopener">See it in the shop</a><?php endif ?></div>
+<div class="top"><h1><?= $p ? h($p['name']) : 'Add a product' ?></h1><?php if ($p && $p['active']): ?><a class="btn" href="/product.php?p=<?= h($p['slug']) ?>" target="_blank" rel="noopener">See it in the shop</a><?php endif ?></div>
 <?php if ($errors): ?><div class="flash bad" role="alert"><?= implode('<br>', array_map('h', array_unique($errors))) ?></div><?php endif ?>
 <form method="post" enctype="multipart/form-data" id="product"><?= csrf_field() ?>
 <div class="cols">

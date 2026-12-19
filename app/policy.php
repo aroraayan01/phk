@@ -72,6 +72,7 @@ $names = ['returns' => 'Returns and refunds', 'shipping' => 'Shipping', 'privacy
 <p><?= $shop ?> runs this shop and is responsible for the information you give us here.</p>
 <h2>What we collect</h2>
 <ul><li><b>When you order:</b> your name, mobile number, delivery address, what you bought and, if you add it, your email.</li>
+<li><b>If you join the opening list:</b> your mobile number and what is in your bag. We use it once, to tell you the shop is open, then delete the list.</li>
 <li><b>Automatically:</b> your internet (IP) address, which we save with your order and use to block misuse.</li></ul>
 <p>We do not ask for card details. Orders are paid in cash.</p>
 <h2>Why we use it</h2>

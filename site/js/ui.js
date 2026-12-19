@@ -23,7 +23,7 @@ export function watch() {
 }
 const tile = p => {
   const { colour, sold } = firstPick(p)
-  return `<article class="tile ${p.bg}"><a href="product.html?p=${p.id}" aria-label="${esc(p.name)}, ${esc(p.what)}"><div class="pic"><img class="${flat(p, colour)}" src="${img(p.id, colour)}" alt="${esc(p.what)} in ${esc(COLOURS[colour][0].toLowerCase())}" width="900" height="1000" loading="lazy">${eyesOn(p)}</div></a>
+  return `<article class="tile ${p.bg}"><a href="product.php?p=${p.id}" aria-label="${esc(p.name)}, ${esc(p.what)}"><div class="pic"><img class="${flat(p, colour)}" src="${img(p.id, colour)}" alt="${esc(p.what)} in ${esc(COLOURS[colour][0].toLowerCase())}" width="900" height="1000" loading="lazy">${eyesOn(p)}</div></a>
   <p class="says" aria-hidden="true">${esc(p.says)}</p>
   <div class="info"><h3>${esc(p.name)}</h3><p>${esc(p.what)}</p><p class="rs">${rs(p.price)}</p>${sold ? '<button class="btn" disabled>Khatam</button>' : `<button class="btn" data-haggle="${p.id}" aria-label="Bargain for ${esc(p.name)}">Bargain kar</button>`}</div></article>`
 }

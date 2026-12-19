@@ -79,6 +79,23 @@ r = await form('/admin/product.php', base, [['photo[0]', photo, 'image/webp']]);
 p = (await catalog()).products.find(z => z.id === 'naya-maal'); ok('it is in the shop', p?.stock.neela.S === 1 && p.stock.neela.M === undefined && p.sizes.join() === 'S,M'); ok('see-through photo stays see-through', p?.flat.length === 0); ok('photo is served', (await call('/' + p.photos.neela, { jar: false })).code === 200)
 await form('/admin/products.php', { do: 'toggle', id: (await call('/admin/products.php')).text.match(/Move Naya Maal up/) && [...(await call('/admin/products.php')).text.matchAll(/name="id" value="(\d+)"/g)].at(-1)[1] }); ok('hide works', !(await catalog()).products.some(z => z.id === 'naya-maal'))
 
+// waiting list: only while closed, one row per number, only real products
+const wait = x => api('waiting', { phone: '9811111111', items: [{ id: 'kandha', price: 2500 }], ...x })
+ok('no waiting list while open', (await wait()).code === 409)
+await settings({ waiting_list: '1' }); ok('closed shop offers the list', (await catalog()).waiting === true)
+ok('bad number refused', (await wait({ phone: '123' })).code === 422); ok('joining works', (await wait()).code === 200)
+await wait({ phone: '+91 98111 11111', items: [{ id: 'kandha', price: 2700 }, { id: 'nope', price: 1 }, { id: 'patti', price: 999999 }] }); await wait({ phone: '9822222222', items: [{ id: 'kandha', price: 2900 }] })
+const wl = (await call('/admin/waiting.php')).text; ok('same number is one person', wl.includes('2 people want')); ok('shows demand and average price', /Kandha<\/a><\/td><td class="n">2<\/td>.*?₹2,800/s.test(wl)); ok('price is capped at the sticker price', /Patti<\/a><\/td><td class="n">1<\/td><td class="n">₹799<\/td><td class="n">₹799/.test(wl)); ok('unknown products ignored', !wl.includes('nope'))
+ok('waiting list needs sign-in', (await call('/admin/waiting.php?csv=1', { jar: false })).to === '/admin/login.php'); ok('list downloads', (await call('/admin/waiting.php?csv=1')).text.includes('+91 9822222222'))
+await form('/admin/waiting.php', { do: 'clear' }); ok('list can be wiped', (await call('/admin/waiting.php')).text.includes('Nobody yet'))
+
+// link previews and Google
+const pp = async s => (await call('/product.php?p=' + s, { jar: false })).text
+ok('sample products are kept off Google', (await pp('kandha')).includes('noindex') && !(await call('/sitemap.php')).text.includes('kandha')); ok('preview has name, price and picture', /og:title" content="Kandha, ₹3,499/.test(await pp('kandha')) && (await pp('kandha')).includes('og.php?p=kandha'))
+ok('product text cannot break the page', !(await pp('batua')).includes('"you" <b>')); ok('unknown product goes to the shop', (await call('/product.php?p=nope', { jar: false })).to === './#shop')
+const og = await fetch(BASE + '/og.php?p=kandha'), bytes = (await og.arrayBuffer()).byteLength; ok('preview picture is a small JPEG', og.headers.get('content-type') === 'image/jpeg' && bytes > 8000 && bytes < 300000, bytes)
+ok('no price data for Google while closed', !(await pp('batua')).includes('ld+json')); await settings({ shop_open: '1' }); ok('price data once open', JSON.parse((await pp('batua')).match(/ld\+json">(.*?)<\/script>/)[1]).offers.price === 1499); ok('real products are in the sitemap', (await call('/sitemap.php')).text.includes('product.php?p=batua'))
+
 // policy pages: hidden until complete and switched on
 const PAGES = ['returns', 'shipping', 'privacy', 'terms', 'contact'], codes = async () => (await Promise.all(PAGES.map(p => call(`/${p}.php`, { jar: false })))).map(z => z.code).join()
 ok('policies hidden from customers', await codes() === '404,404,404,404,404'); ok('team sees a preview with gaps marked', (await call('/contact.php')).text.includes('<mark>Support email</mark>'))

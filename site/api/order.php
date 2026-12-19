@@ -14,13 +14,11 @@ if (!preg_match('/^[a-z0-9-]{16,64}$/', $once)) json_out(['error' => 'Bad reques
 if ($o = q1('SELECT ref, token FROM orders WHERE once = ?', [$once])) json_out($o);
 if (!$test && too_many('order', 30, 60)) json_out(['error' => 'Bahut saare order ho gaye. Ek ghante baad try kar.'], 429);
 
-$phone = preg_replace('/\D/', '', $text('phone', 20));
-if (strlen($phone) === 12 && str_starts_with($phone, '91')) $phone = substr($phone, 2);
-if (strlen($phone) === 11 && $phone[0] === '0') $phone = substr($phone, 1);
+$phone = mobile($text('phone', 20));
 $a = ['name' => $text('name', 80), 'phone' => $phone, 'pincode' => $text('pincode', 6), 'line' => $text('line', 200), 'landmark' => $text('landmark', 100), 'city' => $text('city', 60), 'state' => $text('state', 60), 'email' => $text('email', 120)];
 $bad = [];
 if (mb_strlen($a['name']) < 2) $bad['name'] = 'Naam toh bata.';
-if (!preg_match('/^[6-9]\d{9}$/', $phone)) $bad['phone'] = '10 digit ka mobile number daal.';
+if ($phone === '') $bad['phone'] = '10 digit ka mobile number daal.';
 if (!preg_match('/^[1-9]\d{5}$/', $a['pincode'])) $bad['pincode'] = '6 digit ka pincode daal.';
 elseif (pin_blocked($a['pincode'])) $bad['pincode'] = 'Is pincode pe abhi delivery nahi hai.';
 if (mb_strlen($a['line']) < 6) $bad['line'] = 'Poora address likh. Ghar number, gali, area.';

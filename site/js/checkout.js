@@ -49,5 +49,13 @@ new MutationObserver(bill).observe($('.bag-n'), { childList: true })
 setInterval(bill, 20000)
 $('.agree').hidden = !SHOP.policies
 bill()
+const waitForm = $('#wait')
+waitForm.hidden = !SHOP.waiting
+waitForm.addEventListener('submit', async e => {
+  e.preventDefault(); const b = waitForm.querySelector('button'), say = t => { $('#wait-e').textContent = t }; b.disabled = true; say('')
+  const r = await api('waiting', { phone: waitForm.elements.phone.value, items: readBag().map(i => ({ id: i.id, price: priceOf(i) })) }); b.disabled = false
+  if (!r.ok) { say(r.error); keeper.face('doubt'); keeper.say(LINES.wrong); return }
+  waitForm.hidden = true; $('.thanks').hidden = false; keeper.face('happy'); keeper.say(LINES.waiting)
+})
 if (closed) { document.body.classList.add('closed'); keeper.face('bored') } else if (!SHOP.open) $('.testing').hidden = false
 keeper.say(closed ? LINES.closed : LINES.checkout)

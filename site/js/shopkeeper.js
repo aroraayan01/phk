@@ -12,6 +12,8 @@ function load() {
   frames = Array.from({ length: N }, (_, i) => { const im = new Image(); im.src = `img/wallet/${String(i).padStart(2, '0')}.webp`; return im })
   fetch('img/wallet/eyes.json').then(r => r.json()).then(e => { eyes = e })
 }
+// the raw pictures, for drawing the wallet somewhere else
+export const portrait = async i => { load(); while (!eyes) await wait(50); await frames[i].decode().catch(() => {}); return { im: frames[i], eyes: eyes[i] } }
 const ready = f => f.complete && f.naturalWidth > 0
 const pointer = { x: innerWidth * .3, y: innerHeight * .7 }
 addEventListener('pointermove', e => { pointer.x = e.clientX; pointer.y = e.clientY }, { passive: true })
