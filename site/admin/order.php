@@ -28,7 +28,7 @@ head($o['ref'], 'orders', $u); ?>
 <div class="cols">
   <section>
     <div class="card slip">
-      <div class="printonly"><h1><?= h(setting('business_name')) ?></h1><p><?= nl2br(h(setting('business_address'))) ?><?= setting('gstin') !== '' ? '<br>GSTIN ' . h(setting('gstin')) : '' ?></p><p>Order <b><?= h($o['ref']) ?></b>, <?= when($o['created_at'], 'j M Y') ?></p></div>
+      <div class="printonly"><h1><?= h(setting('business_name') ?: 'Pagal Hai Kya') ?></h1><p><?= nl2br(h(setting('business_address'))) ?><?= setting('gstin') !== '' ? '<br>GSTIN ' . h(setting('gstin')) : '' ?></p><p>Order <b><?= h($o['ref']) ?></b>, <?= when($o['created_at'], 'j M Y') ?></p></div>
       <table><tbody><?php foreach ($items as $i): ?>
         <tr><td class="pic"><img src="/<?= h($i['img']) ?>" alt=""></td><td><b><?= h($i['name']) ?></b> <?= h($i['what']) ?><br><small><?= h($i['colour'] . ($i['size'] !== '' ? ', size ' . $i['size'] : '')) ?></small></td>
           <td class="n"><?= $i['qty'] ?> x <?= rs((int) $i['unit_price']) ?><?php if ($i['unit_price'] < $i['list_price']): ?><br><small>Bargained from <?= rs((int) $i['list_price']) ?></small><?php endif ?></td><td class="n"><b><?= rs($i['qty'] * $i['unit_price']) ?></b></td></tr><?php endforeach ?>

@@ -73,10 +73,26 @@ const SETTINGS = [
     'blocked_pins'    => '',    // comma separated; "744" blocks every pincode starting with 744
     'support_phone'   => '',
     'notify_email'    => '',    // new order emails go here
-    'business_name'   => 'Pagal Hai Kya',
+    'business_name'   => '',    // as registered
     'business_address' => '',
     'gstin'           => '',
+    // what the policy pages promise
+    'support_email'   => '',
+    'delivery_days'   => '4 to 7',
+    'return_days'     => '7',   // 0: only damaged or wrong items
+    'return_courier'  => 'customer', // who pays when someone just changes their mind: customer or us
+    'refund_days'     => '7',
+    'grievance_name'  => '',
+    'grievance_role'  => 'Grievance Officer',
+    'policies_live'   => '0',
 ];
+// What still has to be filled in before the policy pages can be shown.
+function policy_gaps(): array
+{
+    $need = ['business_name' => 'Business name', 'business_address' => 'Address', 'support_phone' => 'WhatsApp number', 'support_email' => 'Support email', 'grievance_name' => 'Grievance officer', 'delivery_days' => 'Delivery time'];
+    return array_filter($need, fn($k) => setting($k) === '', ARRAY_FILTER_USE_KEY);
+}
+function policies_live(): bool { return setting('policies_live') === '1' && !policy_gaps(); }
 function setting(string $k): string
 {
     static $all = null;

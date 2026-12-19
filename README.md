@@ -25,6 +25,6 @@ Locked out? Run `php bin/set-password.php "new password"`. With one login, the s
 
 ## Before opening the shop
 - Replace the sample products, then tick "Open for orders" in Settings.
-- Add the returns, shipping, privacy and contact pages.
+- Fill in the Policies part of Settings, read the five pages, then tick "Show the policy pages".
 - Move the bargaining to the server: the lowest price is still visible to anyone who looks at the page's data. Orders below it are already refused.
 - Online payment is not built. Orders are cash on delivery.

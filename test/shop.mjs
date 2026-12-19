@@ -79,6 +79,17 @@ r = await form('/admin/product.php', base, [['photo[0]', photo, 'image/webp']]);
 p = (await catalog()).products.find(z => z.id === 'naya-maal'); ok('it is in the shop', p?.stock.neela.S === 1 && p.stock.neela.M === undefined && p.sizes.join() === 'S,M'); ok('see-through photo stays see-through', p?.flat.length === 0); ok('photo is served', (await call('/' + p.photos.neela, { jar: false })).code === 200)
 await form('/admin/products.php', { do: 'toggle', id: (await call('/admin/products.php')).text.match(/Move Naya Maal up/) && [...(await call('/admin/products.php')).text.matchAll(/name="id" value="(\d+)"/g)].at(-1)[1] }); ok('hide works', !(await catalog()).products.some(z => z.id === 'naya-maal'))
 
+// policy pages: hidden until complete and switched on
+const PAGES = ['returns', 'shipping', 'privacy', 'terms', 'contact'], codes = async () => (await Promise.all(PAGES.map(p => call(`/${p}.php`, { jar: false })))).map(z => z.code).join()
+ok('policies hidden from customers', await codes() === '404,404,404,404,404'); ok('team sees a preview with gaps marked', (await call('/contact.php')).text.includes('<mark>Support email</mark>'))
+await settings({ shop_open: '1', policies_live: '1' }); ok('cannot publish with gaps', await codes() === '404,404,404,404,404' && (await catalog()).policies === false)
+const facts = { shop_open: '1', policies_live: '1', business_name: 'Test & Sons', business_address: '1 Test Road\nDelhi 110001', support_phone: '9876543210', support_email: 'help@example.com', grievance_name: 'Asha <b>Test</b>', grievance_role: 'Grievance Officer', delivery_days: '4 to 7', return_days: '7', refund_days: '5', delivery_fee: '80', free_over: '2000' }
+await settings(facts); ok('published when complete', await codes() === '200,200,200,200,200' && (await catalog()).policies === true)
+const text = async p => (await call(`/${p}.php`, { jar: false })).text
+ok('no gaps or previews shown to customers', !(await Promise.all(PAGES.map(text))).some(z => z.includes('<mark>') || z.includes('Preview.'))); ok('names cannot inject HTML', (await text('contact')).includes('Asha &lt;b&gt;Test'))
+ok('pages follow the settings', (await text('returns')).includes('within 7 days') && (await text('returns')).includes('5 working days') && (await text('returns')).includes('You pay for the return courier') && (await text('shipping')).includes('₹80') && (await text('shipping')).includes('₹2,000'))
+await settings({ ...facts, return_days: '0', delivery_fee: '0' }); ok('no-returns and free-delivery wording', (await text('returns')).includes('do not take items back') && (await text('shipping')).includes('Delivery is free'))
+
 // a second person on the team: now the email is needed
 await form('/admin/team.php', { do: 'add', name: 'Dusra', email: 'two@example.com', new: 'another-pass-1' })
 const first = jar; jar = ''; ok('two logins: email box is back', (await call('/admin/login.php')).text.includes('name="email"')); ok('two logins: password alone is refused', (await form('/admin/login.php', { password: PASS })).text.includes('do not match')); ok('two logins: email and password work', (await form('/admin/login.php', { email: EMAIL, password: PASS })).to === '/admin/'); jar = first

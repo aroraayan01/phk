@@ -47,6 +47,7 @@ form.addEventListener('submit', async e => {
 // the bag can change while this page is open
 new MutationObserver(bill).observe($('.bag-n'), { childList: true })
 setInterval(bill, 20000)
+$('.agree').hidden = !SHOP.policies
 bill()
 if (closed) { document.body.classList.add('closed'); keeper.face('bored') } else if (!SHOP.open) $('.testing').hidden = false
 keeper.say(closed ? LINES.closed : LINES.checkout)

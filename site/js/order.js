@@ -1,4 +1,4 @@
-import { LINES, rs, esc, api } from './data.js'
+import { SHOP, LINES, rs, esc, api } from './data.js'
 import { mountBag } from './bag.js'
 import { Shopkeeper } from './shopkeeper.js'
 import { chrome } from './ui.js'
@@ -15,7 +15,7 @@ function show(o) {
     <div class="slip"><ul>${o.items.map(i => `<li><span class="sky"><img src="${esc(i.img)}" alt=""></span><p><b>${esc(i.name)}</b>${i.qty > 1 ? ' x ' + i.qty : ''}<br>${esc(i.colour)}${i.size ? ', ' + esc(i.size) : ''}</p><b>${rs(i.price * i.qty)}</b></li>`).join('')}</ul>
       <dl><div><dt>Delivery</dt><dd>${o.delivery ? rs(o.delivery) : 'Free'}</dd></div><div class="sum"><dt>Total</dt><dd>${rs(o.total)}</dd></div></dl><p>${o.status === 'delivered' || off ? 'Cash on delivery' : 'Delivery pe cash dena.'}</p></div>
     <p class="to"><b>${esc(o.name)}</b>, ${esc(o.phone)}<br>${esc(o.address)}</p>
-    <div class="after">${o.support ? `<a class="btn" href="https://wa.me/91${o.support.replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent('Order ' + o.ref)}">WhatsApp kar</a>` : ''}${at >= 0 && at < 2 ? '<button class="link no">Order cancel kar</button>' : ''}</div>
+    <div class="after">${o.support ? `<a class="btn" href="https://wa.me/91${o.support.replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent('Order ' + o.ref)}">WhatsApp kar</a>` : ''}${at >= 0 && at < 2 ? '<button class="link no">Order cancel kar</button>' : ''}${SHOP.policies && ['shipped', 'delivered'].includes(o.status) ? '<a class="link" href="returns.php">Return karna hai?</a>' : ''}</div>
     <div class="sure" hidden><p><b>Pakka cancel karna hai?</b></p><button class="btn red yes">Haan, cancel kar</button><button class="btn back">Nahi, rehne de</button></div><p class="problem" role="alert"></p>`
   keeper.face(off ? 'bored' : 'happy'); keeper.say(LINES.status[o.status])
   const sure = box.querySelector('.sure'), no = box.querySelector('.no')

@@ -174,7 +174,7 @@ legend{font-weight:600;margin-bottom:6px}
 @media(max-width:640px){
   body{font-size:16px}
   .logo{font-size:22px}.logo svg{height:25px}
-  nav a{display:none}
+  #top nav a{display:none}
   .stage{grid-template-rows:70px minmax(0,30fr) minmax(0,50fr) auto;min-height:560px}
   .stage canvas{height:auto;width:122vw;bottom:calc(var(--bar) - 5vw)}
   .stage.done{grid-template-rows:70px minmax(0,20fr) minmax(0,60fr) auto}
@@ -253,3 +253,12 @@ img.flat{mix-blend-mode:multiply}
   .paper>*{margin-inline:auto}
 }
 .tile:has(.flat):hover .pic{translate:none}
+
+/* policy pages */
+.agree{font-size:15px;margin-top:12px}.agree a,.policy a{text-decoration:underline;text-underline-offset:3px}
+.policy h2{font-size:24px;font-weight:800;letter-spacing:-.02em;line-height:1.1;margin:30px 0 8px}
+.policy p,.policy ul{margin-bottom:10px;line-height:1.5}
+.policy ul{list-style:disc;padding-left:20px}.policy li{margin-bottom:5px}
+.policy mark{background:var(--haldi);padding:2px 6px 0;border-radius:5px;font-weight:700}
+.policy .others{display:flex;flex-wrap:wrap;gap:6px 18px;font-weight:700;margin-bottom:26px}.policy .others [aria-current]{text-decoration:none;color:var(--red)}
+.policy dl div{display:grid;grid-template-columns:130px 1fr;gap:12px;padding:9px 0 7px;border-top:2px dashed #2a0a1440}.policy dt{font-weight:700}.policy dd{margin:0}

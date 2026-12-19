@@ -1,4 +1,4 @@
-import { PRODUCTS, COLOURS, get, img, flat, rs, esc, firstPick } from './data.js'
+import { SHOP, PRODUCTS, COLOURS, get, img, flat, rs, esc, firstPick } from './data.js'
 import { openHaggle } from './haggle.js'
 // Googly eyes that sit on any product picture and follow the cursor.
 export const eyesOn = p => { const [a, b, c, d, r] = p.eyes; return !r ? '' : [[a, b], [c, d]].map(([x, y], i) => `<span class="eye" style="left:${x * 100}%;top:${y * 100}%;width:${r * 200}%;--d:${i * 50}ms"><u></u></span>`).join('') }
@@ -32,5 +32,5 @@ export const tiles = (skip, n = 99) => PRODUCTS.filter(p => p.id !== skip).slice
 const Q = '<svg viewBox="0 0 120 150" aria-hidden="true"><path d="M30 40A30 30 0 1 1 72 66Q60 73 60 92" fill="none" stroke="currentColor" stroke-width="23"/><circle cx="60" cy="122" r="14.5" fill="currentColor"/></svg>'
 export function chrome() {
   document.querySelector('#top').innerHTML = `<a class="logo" href="./" aria-label="Pagal hai kya, home">pagal hai kya${Q}</a><nav><a href="./#shop">Dukaan</a><a href="./#niyam">Niyam</a><button class="open-bag">Thaila <b class="bag-n">0</b></button></nav>`
-  document.querySelector('#foot').innerHTML = `<div class="peek"><span class="eye"><u></u></span><span class="eye"><u></u></span></div><p class="deva" lang="hi">पागल है क्या?</p><div class="small"><a href="./#shop">Dukaan</a><a href="./#niyam">Niyam</a><a href="order.html">Mera order kahan hai?</a><span>pagalhaikya.com</span></div>`
+  document.querySelector('#foot').innerHTML = `<div class="peek"><span class="eye"><u></u></span><span class="eye"><u></u></span></div><p class="deva" lang="hi">पागल है क्या?</p><div class="small"><a href="./#shop">Dukaan</a><a href="./#niyam">Niyam</a><a href="order.html">Mera order kahan hai?</a>${SHOP.policies ? '<a href="returns.php">Returns</a><a href="shipping.php">Shipping</a><a href="privacy.php">Privacy</a><a href="terms.php">Terms</a><a href="contact.php">Contact</a>' : ''}<span>pagalhaikya.com</span></div>`
 }
