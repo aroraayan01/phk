@@ -1,5 +1,6 @@
 // The talking wallet: 22 pictures of its mouth opening, with pupils drawn on top so it can look around.
 import { LINES, rs } from './data.js'
+import { tickle } from './sound.js'
 const N = 22, W = 1300, H = 1040
 export const still = matchMedia('(prefers-reduced-motion: reduce)').matches
 export const pick = a => a[Math.floor(Math.random() * a.length)]
@@ -141,7 +142,10 @@ export class Shopkeeper {
     if (share < .3 && Math.random() < .25) this.kick('tilt', (Math.random() - .5) * 2)
   }
   poke() {
-    const l = LINES.poke[this.pokes++ % LINES.poke.length]
+    const l = LINES.poke[this.pokes++ % LINES.poke.length], now = performance.now()
+    // quick tickles in a row make the giggle higher; a pause starts it over
+    this.streak = now - (this.lastPoke || 0) < 2500 ? (this.streak || 0) + 1 : 0; this.lastPoke = now
+    tickle(this.streak, l.startsWith('MUMMY'))
     this.kick('hop', 1.9); this.kick('tilt', Math.random() < .5 ? 1.6 : -1.6); this.face('shock'); this.say(l)
     setTimeout(() => this.face('calm'), 1300)
   }
