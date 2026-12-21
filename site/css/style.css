@@ -1,6 +1,8 @@
 :root{--sky:#a9d3f5;--haldi:#ffd23f;--pink:#f7a8c4;--mint:#8fd6b4;--red:#d3134a;--ink:#2a0a14;--pad:clamp(16px,2.6vw,40px)}
 *{box-sizing:border-box;margin:0}
 html{scroll-behavior:smooth;-webkit-text-size-adjust:100%}
+/* smooth wheel scroll (js/smooth.js) does the gliding itself */
+html.lenis{scroll-behavior:auto}html.lenis,html.lenis body{height:auto}.lenis.lenis-stopped{overflow:clip}.lenis [data-lenis-prevent]{overscroll-behavior:contain}.lenis.lenis-smooth iframe{pointer-events:none}
 html.locked{overflow:hidden}
 body{font:500 17px/1.4 'Anek Latin',system-ui,sans-serif;color:var(--ink);background:var(--sky);overflow-x:hidden}
 button,input,select{font:inherit;color:inherit}

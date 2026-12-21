@@ -1,6 +1,7 @@
 import { SHOP, PRODUCTS, COLOURS, get, img, flat, rs, esc, firstPick } from './data.js'
 import { openHaggle } from './haggle.js'
 import { live } from './live.js'
+import { smooth } from './smooth.js'
 // Googly eyes that sit on any product picture and follow the cursor.
 export const eyesOn = p => { const [a, b, c, d, r] = p.eyes; return !r ? '' : [[a, b], [c, d]].map(([x, y], i) => `<span class="eye" style="left:${x * 100}%;top:${y * 100}%;width:${r * 200}%;--d:${i * 50}ms"><u></u></span>`).join('') }
 export function watch() {
@@ -31,6 +32,7 @@ const tile = p => {
 export const tiles = (skip, n = 99) => PRODUCTS.filter(p => p.id !== skip).slice(0, n).map(tile).join('')
 
 export function chrome() {
+  smooth()
   live()
   document.querySelector('#top').innerHTML = `<a class="logo" href="./" aria-label="Pagal hai kya, home"><img src="img/brand/phk-logo.svg" alt="" width="559" height="377"><span>pagal hai kya?</span></a><nav><a href="./#shop">Dukaan</a><a href="./#niyam">Niyam</a><button class="open-bag">Thaila <b class="bag-n">0</b></button></nav>`
   document.querySelector('#foot').innerHTML = `<div class="peek"><span class="eye"><u></u></span><span class="eye"><u></u></span></div><p class="deva" lang="hi">पागल है क्या?</p><div class="small"><a href="./#shop">Dukaan</a><a href="./#niyam">Niyam</a><a href="order.html">Mera order kahan hai?</a>${SHOP.sell ? '<a href="sell.php">Yahan bech</a>' : ''}${SHOP.policies ? '<a href="returns.php">Returns</a><a href="shipping.php">Shipping</a><a href="privacy.php">Privacy</a><a href="terms.php">Terms</a><a href="contact.php">Contact</a>' : ''}<span>pagalhaikya.com</span></div>`

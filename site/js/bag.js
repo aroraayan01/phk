@@ -1,4 +1,5 @@
 import { get, img, flat, left, rs, esc, COLOURS } from './data.js'
+import { goTo } from './smooth.js'
 const KEY = 'phk.bag.v1'
 // things that left the shop leave the bag too
 const read = () => { try { return (JSON.parse(localStorage.getItem(KEY)) || []).filter(i => { const p = get(i.id); return p && p.colours.includes(i.colour) && (p.sizes.length ? p.sizes.includes(i.size) : !i.size) }) } catch { return [] } }
@@ -46,7 +47,7 @@ function paint() {
     : '<div class="empty"><p>Khaali hai.<br>Mahine ke end jaisa.</p><button class="btn red look">Kuch dekh le</button></div>')
   const on = (s, e, f) => el.querySelector(s)?.addEventListener(e, f)
   on('.x', 'click', () => el.close())
-  on('.look', 'click', () => { el.close(); const s = document.querySelector('#shop'); if (s) s.scrollIntoView(); else location.href = './#shop' })
+  on('.look', 'click', () => { el.close(); const s = document.querySelector('#shop'); if (s) goTo(s); else location.href = './#shop' })
   on('.mum input', 'change', e => { mummy = e.target.checked; paint(); el.querySelector('.mum input').focus() })
   on('.go', 'click', () => { location.href = 'checkout.html' })
   el.querySelectorAll('[data-k]').forEach(q => q.addEventListener('click', () => { const a = read(); a[q.dataset.k].qty += +q.dataset.d; write(a.filter(i => i.qty > 0)) }))
