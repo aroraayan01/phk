@@ -1,8 +1,11 @@
 <?php
-/* Shows the shop with real product photos before our own exist (the category tiles keep their animated wallets): hides the rendered products and adds 16 sample products, 2 in each category,
+/* Shows the shop with real product photos before our own exist: hides the rendered products and adds 16 sample products, 2 in each category,
    with free Unsplash photos (other makers' bags, so never sell them). Marked as samples, so the admin warns before opening.
-     php bin/stock-photos.php        add them
-     php bin/stock-photos.php undo   remove them and bring the rendered products back */
+   The home page category tiles show each category's first photo (the owner's pick, 2026-12-21); the animated wallets with eyes are kept, one command away.
+     php bin/stock-photos.php            add them, category tiles as photos
+     php bin/stock-photos.php animated   switch the category tiles back to the animated wallets (products stay as photos)
+     php bin/stock-photos.php photos     switch the category tiles to photos again
+     php bin/stock-photos.php undo       remove them and bring the rendered products back */
 if (PHP_SAPI !== 'cli') exit;
 require __DIR__ . '/../app/bootstrap.php';
 
@@ -36,12 +39,30 @@ function drop_stock(array $slugs, string $in): void
     q("DELETE FROM products WHERE slug IN ($in)", $slugs);
 }
 
+// category tiles: the animated wallets they had before, or the photo of the first sample product in each
+function animated_tiles(array $was): void
+{
+    foreach ($was['categories'] as $slug => [$img, $flat, $eyes]) q('UPDATE categories SET img = ?, flat = ?, eyes = ? WHERE slug = ?', [$img, $flat, $eyes, $slug]);
+}
+function photo_tiles(array $slugs, string $in): void
+{
+    foreach (q("SELECT p.category_id, c.img, c.flat FROM products p JOIN colours c ON c.product_id = p.id WHERE p.slug IN ($in) ORDER BY p.sort DESC, c.sort DESC", $slugs) as $r)
+        q("UPDATE categories SET img = ?, flat = ?, eyes = '[]' WHERE id = ?", [$r['img'], $r['flat'], $r['category_id']]);   // the last write per category is its first product
+}
+
 $was = json_decode((string) setting('stock_photos_was'), true);
-if (($argv[1] ?? '') === 'undo') {
+$do = $argv[1] ?? '';
+if ($do === 'animated' || $do === 'photos') {
+    if (!$was) exit("Add the stock photo products first: php bin/stock-photos.php\n");
+    $do === 'animated' ? animated_tiles($was) : photo_tiles($slugs, $in);
+    exit($do === 'animated' ? "Category tiles are the animated wallets again.\n" : "Category tiles show photos.\n");
+}
+if ($do !== '' && $do !== 'undo') exit("Use: php bin/stock-photos.php [animated|photos|undo]\n");
+if ($do === 'undo') {
     if (!$was) exit("Nothing to undo.\n");
     drop_stock($slugs, $in);
     foreach ($was['products'] as $id) q('UPDATE products SET active = 1 WHERE id = ?', [$id]);
-    foreach ($was['categories'] as $slug => [$img, $flat, $eyes]) q('UPDATE categories SET img = ?, flat = ?, eyes = ? WHERE slug = ?', [$img, $flat, $eyes, $slug]);
+    animated_tiles($was);
     q("DELETE FROM settings WHERE key = 'stock_photos_was'");
     exit("Stock photo products removed; the rendered products are back.\n");
 }
@@ -73,8 +94,7 @@ foreach (STOCK as [$file, $cat, $slug, $name, $what, $price, $floor, $cname, $he
       [$slug, $name, $what, $price, $floor, $c['bg'], $says, $size, $fits, '[]', json_encode($sizes), $n++, $c['id']]);
     q('INSERT INTO colours (product_id, ckey, name, hex, img, flat, sort) VALUES (?,?,?,?,?,?,0)', [(int) $pdo->lastInsertId(), strtolower(str_replace(' ', '-', $cname)), $cname, $hex, $img, $kind]);
 }
-// the category tiles keep their animated wallets with eyes; an earlier run of this script swapped them for photos, so put them back
-foreach ($was['categories'] as $slug => [$img, $flat, $eyes]) q('UPDATE categories SET img = ?, flat = ?, eyes = ? WHERE slug = ?', [$img, $flat, $eyes, $slug]);
+photo_tiles($slugs, $in);
 $pdo->exec('COMMIT');
 foreach ($files as $f) @unlink($f);
 echo count(STOCK), " sample products with photos added; the rendered ones are hidden. Undo: php bin/stock-photos.php undo\n";
