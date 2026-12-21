@@ -1,5 +1,5 @@
 <?php
-/* Shows the shop with real photos before our own exist: hides the rendered products and adds 16 sample products, 2 in each category,
+/* Shows the shop with real product photos before our own exist (the category tiles keep their animated wallets): hides the rendered products and adds 16 sample products, 2 in each category,
    with free Unsplash photos (other makers' bags, so never sell them). Marked as samples, so the admin warns before opening.
      php bin/stock-photos.php        add them
      php bin/stock-photos.php undo   remove them and bring the rendered products back */
@@ -64,7 +64,7 @@ if (!$was) {   // remember what to bring back, once
 }
 drop_stock($slugs, $in);
 foreach ($was['products'] as $id) q('UPDATE products SET active = 0 WHERE id = ?', [$id]);
-$n = 100; $first = [];
+$n = 100;
 foreach (STOCK as [$file, $cat, $slug, $name, $what, $price, $floor, $cname, $hex, $says, $size, $fits, $sizes]) {
     $c = q1('SELECT id, bg FROM categories WHERE slug = ?', [$cat]);
     if (!$c) { $pdo->exec('ROLLBACK'); exit("The category $cat is missing. Nothing was changed.\n"); }
@@ -72,9 +72,9 @@ foreach (STOCK as [$file, $cat, $slug, $name, $what, $price, $floor, $cname, $he
     q('INSERT INTO products (slug, name, what, price, floor, bg, says, size, fits, eyes, sizes, active, sort, sample, category_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,1,?,1,?)',
       [$slug, $name, $what, $price, $floor, $c['bg'], $says, $size, $fits, '[]', json_encode($sizes), $n++, $c['id']]);
     q('INSERT INTO colours (product_id, ckey, name, hex, img, flat, sort) VALUES (?,?,?,?,?,?,0)', [(int) $pdo->lastInsertId(), strtolower(str_replace(' ', '-', $cname)), $cname, $hex, $img, $kind]);
-    $first[$cat] ??= [$img, $kind];
 }
-foreach ($first as $cat => [$img, $kind]) q("UPDATE categories SET img = ?, flat = ?, eyes = '[]' WHERE slug = ?", [$img, $kind, $cat]);
+// the category tiles keep their animated wallets with eyes; an earlier run of this script swapped them for photos, so put them back
+foreach ($was['categories'] as $slug => [$img, $flat, $eyes]) q('UPDATE categories SET img = ?, flat = ?, eyes = ? WHERE slug = ?', [$img, $flat, $eyes, $slug]);
 $pdo->exec('COMMIT');
 foreach ($files as $f) @unlink($f);
 echo count(STOCK), " sample products with photos added; the rendered ones are hidden. Undo: php bin/stock-photos.php undo\n";
