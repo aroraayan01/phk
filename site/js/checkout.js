@@ -6,20 +6,39 @@ chrome(); mountBag()
 const $ = s => document.querySelector(s), form = $('#pay'), keeper = new Shopkeeper($('.talk canvas'), $('.talk .words'))
 const KEY = 'phk.me.v1', closed = !SHOP.open && !SHOP.admin
 const once = () => [...crypto.getRandomValues(new Uint8Array(16))].map(b => b.toString(16).padStart(2, '0')).join('')
-let ticket = once(), busy = false
+let ticket = once(), busy = false, deal = null   // deal: the coupon that worked, {code, off, sig}
 
 $('#state').append(...SHOP.states.map(s => new Option(s, s)))
 // remember the address on this device, so the next order is one tap
 try { for (const [k, v] of Object.entries(JSON.parse(localStorage.getItem(KEY)) || {})) if (form.elements[k]) form.elements[k].value = v } catch {}
 
+const lines = () => readBag().map(i => ({ id: i.id, price: priceOf(i), qty: i.qty }))
+const sig = () => JSON.stringify(lines())
 function bill() {
-  const bag = readBag(), sub = bag.reduce((a, i) => a + priceOf(i) * i.qty, 0), fee = SHOP.freeOver && sub >= SHOP.freeOver ? 0 : SHOP.fee
-  const saved = bag.reduce((a, i) => a + (get(i.id).price - priceOf(i)) * i.qty, 0)
+  const bag = readBag(), sub = bag.reduce((a, i) => a + priceOf(i) * i.qty, 0)
+  if (deal && deal.sig !== sig()) recheck()   // the bag changed: ask again what the coupon is worth
+  const off = deal ? Math.min(deal.off, sub) : 0, fee = SHOP.freeOver && sub - off >= SHOP.freeOver ? 0 : SHOP.fee
+  const saved = bag.reduce((a, i) => a + (get(i.id).price - priceOf(i)) * i.qty, 0), sellers = new Set(bag.map(i => get(i.id).by || ''))
   document.body.classList.toggle('no-bag', !bag.length)
   $('.slip ul').innerHTML = bag.map(i => { const p = get(i.id); return `<li><span class="${p.bg}"><img class="${flat(p, i.colour)}" src="${img(i.id, i.colour)}" alt=""></span><p><b>${esc(p.name)}</b>${i.qty > 1 ? ' x ' + i.qty : ''}<br>${esc(COLOURS[i.colour][0])}${i.size ? ', ' + esc(i.size) : ''}</p><b>${rs(priceOf(i) * i.qty)}</b></li>` }).join('')
-  $('.slip dl').innerHTML = (saved > 0 ? `<div><dt>Bargain mein bachaya</dt><dd>${rs(saved)}</dd></div>` : '') + `<div><dt>Delivery</dt><dd>${fee ? rs(fee) : 'Free'}</dd></div><div class="sum"><dt>Total</dt><dd>${rs(sub + fee)}</dd></div>`
-  $('.place').textContent = `Order pakka, ${rs(sub + fee)}`
+  $('.slip dl').innerHTML = (saved > 0 ? `<div><dt>Bargain mein bachaya</dt><dd>${rs(saved)}</dd></div>` : '') + (off ? `<div><dt>Coupon ${esc(deal.code)} <button type="button" class="link drop">hata</button></dt><dd>-${rs(off)}</dd></div>` : '')
+    + `<div><dt>Delivery</dt><dd>${fee ? rs(fee) : 'Free'}</dd></div><div class="sum"><dt>Total</dt><dd>${rs(sub - off + fee)}</dd></div>`
+  $('p.parcels').hidden = sellers.size < 2; $('p.parcels').textContent = `${sellers.size} parcel mein aayega, alag alag jagah se.`
+  $('.place').textContent = `Order pakka, ${rs(sub - off + fee)}`
+  $('.coupon').hidden = !SHOP.coupons || !!deal
 }
+// coupons: the server says what one is worth; the order checks it again
+const couponSay = t => { $('#coupon-e').textContent = t || '' }
+async function tryCoupon(code) {
+  const r = await api('coupon', { code, phone: form.elements.phone.value, items: lines() })
+  if (r.ok) { deal = { code: r.code, off: r.off, sig: sig() }; couponSay(''); keeper.face('happy'); keeper.say(LINES.coupon) } else { deal = null; couponSay(r.error); keeper.face('doubt') }
+  bill(); return r.ok
+}
+async function recheck() { const code = deal.code; deal = null; await tryCoupon(code) }
+$('.has').addEventListener('click', () => { $('.cbox').hidden = false; $('.has').hidden = true; $('#coupon').focus() })
+$('.apply').addEventListener('click', async e => { const code = $('#coupon').value.trim(); if (!code) return couponSay('Code likh.'); e.target.disabled = true; await tryCoupon(code); e.target.disabled = false })
+$('#coupon').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); $('.apply').click() } })
+$('.slip dl').addEventListener('click', e => { if (e.target.closest('.drop')) { deal = null; couponSay(''); bill() } })
 function wrong(k, msg) { const f = form.elements[k], e = $(`#${k}-e`); f.setAttribute('aria-invalid', msg ? 'true' : 'false'); e.textContent = msg || '' }
 const tell = msg => { $('.problem').textContent = msg || '' }
 
@@ -32,13 +51,14 @@ form.addEventListener('submit', async e => {
   const bag = readBag(); if (!bag.length) return bill()
   const me = Object.fromEntries(new FormData(form)); tell(); busy = true; $('.place').disabled = true
   keeper.face('doubt'); keeper.say(LINES.wait)
-  const r = await api('order', { ...me, once: ticket, items: bag.map(i => ({ id: i.id, colour: i.colour, size: i.size || '', qty: i.qty, price: priceOf(i) })) })
+  const r = await api('order', { ...me, once: ticket, coupon: deal?.code || '', items: bag.map(i => ({ id: i.id, colour: i.colour, size: i.size || '', qty: i.qty, price: priceOf(i) })) })
   busy = false; $('.place').disabled = false
   if (r.ok) {
     try { localStorage.setItem(KEY, JSON.stringify(me)) } catch {}
     writeBag([]); sessionStorage.removeItem('phk.haggle.v1'); location.replace(`order.html?t=${r.token}`); return
   }
   keeper.face('shock'); keeper.say(LINES.wrong); tell(r.error)
+  if (r.fields?.coupon) { deal = null; couponSay(r.fields.coupon); ticket = once(); bill(); return }
   for (const k of Object.keys(LINES.ask)) wrong(k, r.fields?.[k])
   if (r.fields) form.elements[Object.keys(LINES.ask).find(k => r.fields[k])]?.focus()
   // the server's price and stock win: correct the bag, then let the customer look before trying again

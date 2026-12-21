@@ -3,7 +3,7 @@
 require __DIR__ . '/../app/bootstrap.php';
 const TINTS = ['sky' => [169, 211, 245], 'haldi' => [255, 210, 63], 'pink' => [247, 168, 196], 'mint' => [143, 214, 180]];
 $fallback = function (): never { header('Location: img/og-home.jpg'); exit; };
-$p = q1('SELECT p.slug, p.bg, p.eyes, c.img, c.flat FROM products p JOIN colours c ON c.product_id = p.id WHERE p.slug = ? AND p.active = 1 ORDER BY c.sort LIMIT 1', [get('p')]);
+$p = q1('SELECT p.slug, p.bg, p.eyes, c.img, c.flat FROM products p JOIN colours c ON c.product_id = p.id WHERE p.slug = ? AND ' . ON_SALE . ' ORDER BY c.sort LIMIT 1', [get('p')]);
 if (!$p || !function_exists('imagecreatefromwebp')) $fallback();
 
 $dir = data_dir() . '/og'; $file = "$dir/{$p['slug']}-" . substr(hash('sha256', json_encode($p)), 0, 12) . '.jpg';

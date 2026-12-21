@@ -1,7 +1,7 @@
 <?php
 /* A product page. The page itself is drawn by js/product.js; this adds what WhatsApp, Instagram and Google read. */
 require __DIR__ . '/../app/bootstrap.php';
-$p = q1('SELECT * FROM products WHERE slug = ? AND active = 1', [get('p')]);
+$p = q1('SELECT p.*, (SELECT name FROM sellers WHERE id = p.seller_id) seller FROM products p WHERE p.slug = ? AND ' . ON_SALE, [get('p')]);
 if (!$p) redirect('./#shop');
 $url = 'https://pagalhaikya.com/product.php?p=' . rawurlencode($p['slug']);
 $image = 'https://pagalhaikya.com/og.php?p=' . rawurlencode($p['slug']);

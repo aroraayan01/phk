@@ -1,5 +1,6 @@
 <?php
-/* POST: look up an order by {token}, or by {ref, phone}. {token, cancel: true} cancels it, until it ships. */
+/* POST: look up an order by {token}, or by {ref, phone}.
+   {token, cancel: true} cancels it, until it ships. {token, return: {reason, note, upi}} asks to send it back after delivery. */
 require __DIR__ . '/../../app/bootstrap.php';
 $in = api_in();
 $s = fn(string $k) => is_string($in[$k] ?? null) ? trim($in[$k]) : '';
@@ -17,8 +18,26 @@ if (($in['cancel'] ?? false) === true) {
     if ($err = move_order((int) $o['id'], 'cancelled', 'Customer')) json_out(['error' => $err], 409);
     $o['status'] = 'cancelled';
     send_mail(setting('notify_email'), "Order {$o['ref']} cancelled by the customer", "{$o['name']}, {$o['phone']}\n");
+    if ($o['seller_id'] && ($e = qv('SELECT email FROM sellers WHERE id = ?', [$o['seller_id']]))) send_mail((string) $e, "Order {$o['ref']} was cancelled", "The customer cancelled it. Don't ship it.\n");
 }
+if (is_array($in['return'] ?? null)) {
+    $r = $in['return']; $why = is_string($r['reason'] ?? null) ? $r['reason'] : '';
+    if (!in_array($why, return_options($o), true)) json_out(['error' => 'Is order ka return ab nahi ho sakta. WhatsApp kar, dekhte hain.'], 409);
+    $upi = clip(is_string($r['upi'] ?? null) ? $r['upi'] : '', 60);
+    if ($upi !== '' && !preg_match('/^[\w.\-]{2,}@[a-zA-Z]{2,}$/', $upi)) json_out(['error' => 'UPI ID aisa hota hai: naam@bank', 'fields' => ['upi' => 'UPI ID aisa hota hai: naam@bank']], 422);
+    $note = clip(is_string($r['note'] ?? null) ? $r['note'] : '', 300);
+    if ($err = move_order((int) $o['id'], 'return_asked', 'Customer', RETURN_WHY[$why] . ($note !== '' ? ": $note" : ''))) json_out(['error' => $err], 409);
+    q('UPDATE orders SET return_reason = ?, refund_to = ? WHERE id = ?', [$why, $upi, $o['id']]);
+    $o = q1('SELECT * FROM orders WHERE id = ?', [$o['id']]);
+    $msg = "{$o['name']}, {$o['phone']}\nReason: " . RETURN_WHY[$why] . ($note !== '' ? "\n$note" : '') . "\n\nhttps://pagalhaikya.com/admin/order.php?ref={$o['ref']}\n";
+    send_mail(setting('notify_email'), "Return asked for {$o['ref']}", $msg);
+    if ($o['seller_id'] && ($e = qv('SELECT email FROM sellers WHERE id = ?', [$o['seller_id']]))) send_mail((string) $e, "Return asked for {$o['ref']}", $msg);
+}
+$others = $o['basket'] !== '' ? q('SELECT ref, token, status FROM orders WHERE basket = ? AND id <> ? ORDER BY id', [$o['basket'], $o['id']])->fetchAll() : [];
 json_out(['ref' => $o['ref'], 'token' => $o['token'], 'status' => $o['status'], 'placed' => when($o['created_at']), 'courier' => $o['courier'], 'tracking' => $o['tracking'],
     'name' => $o['name'], 'address' => implode(', ', array_filter([$o['line'], $o['landmark'], $o['city'], $o['state'] . ' ' . $o['pincode']])), 'phone' => $o['phone'],
-    'subtotal' => (int) $o['subtotal'], 'delivery' => (int) $o['delivery'], 'total' => (int) $o['total'], 'support' => setting('support_phone'), 'test' => (bool) $o['test'],
+    'subtotal' => (int) $o['subtotal'], 'coupon' => $o['coupon'], 'discount' => (int) $o['discount'], 'delivery' => (int) $o['delivery'], 'total' => (int) $o['total'],
+    'support' => setting('support_phone'), 'test' => (bool) $o['test'], 'by' => $o['seller_id'] ? (string) qv('SELECT name FROM sellers WHERE id = ?', [$o['seller_id']]) : '',
+    'others' => $others, 'canReturn' => return_options($o), 'returnReason' => $o['return_reason'],
+    'refund' => (int) $o['refund'], 'refundOn' => $o['refunded_on'] !== '' ? date('j M Y', strtotime($o['refunded_on'])) : '',
     'items' => q('SELECT name, what, colour, size, img, qty, unit_price price FROM order_items WHERE order_id = ?', [$o['id']])->fetchAll()]);

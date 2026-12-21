@@ -15,7 +15,7 @@ else {
   document.querySelector('#product').innerHTML = `
 <section class="pdp ${p.bg}">
   <div class="tile open"><div class="pic"><img class="${flat(p, colour)}" src="${img(p.id, colour)}" alt="${esc(p.what)}" width="900" height="1000">${eyesOn(p)}</div></div>
-  <div class="buy"><h1>${esc(p.name)}</h1><p class="lead">${esc(p.what)}</p><p class="quote">${esc(p.says)}</p><p class="big">${rs(p.price)}</p>
+  <div class="buy"><h1>${esc(p.name)}</h1><p class="lead">${esc(p.what)}</p>${p.by ? `<p class="by">Banane wala: ${esc(p.by)}</p>` : ''}<p class="quote">${esc(p.says)}</p><p class="big">${rs(p.price)}</p>
     <fieldset><legend>Colour: <span class="cn">${esc(COLOURS[colour][0])}</span></legend>${p.colours.map(swatch).join('')}</fieldset>
     ${p.sizes.length ? `<fieldset><legend>Size</legend>${p.sizes.map(choice).join('')}</fieldset>` : ''}
     <div class="acts"><button class="btn red hag">Bargain kar</button><button class="btn full">Poora ${rs(p.price)} dunga</button></div>

@@ -8,7 +8,7 @@ $phone = mobile(is_string($in['phone'] ?? null) ? $in['phone'] : '');
 if ($phone === '') json_out(['error' => '10 digit ka mobile number daal.'], 422);
 $want = [];
 foreach (array_slice(is_array($in['items'] ?? null) ? $in['items'] : [], 0, 30) as $i) {
-    $p = is_array($i) && is_string($i['id'] ?? null) ? q1('SELECT slug, price FROM products WHERE slug = ? AND active = 1', [$i['id']]) : null;
+    $p = is_array($i) && is_string($i['id'] ?? null) ? q1('SELECT p.slug, p.price FROM products p WHERE p.slug = ? AND ' . ON_SALE, [$i['id']]) : null;
     if ($p) $want[$p['slug']] = max(1, min((int) $p['price'], (int) ($i['price'] ?? 0)));
 }
 note_attempt('waiting');

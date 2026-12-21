@@ -11,8 +11,9 @@ const ok = (name, yes, info = '') => { done++; if (!yes) { fails++; console.log(
 const call = async (url, o = {}) => { const r = await fetch(BASE + url, { redirect: 'manual', ...o, headers: { ...(o.jar === false ? {} : { Cookie: jar }), ...o.headers } }); const c = r.headers.getSetCookie?.().map(x => x.split(';')[0]).filter(x => !x.endsWith('=')); if (o.jar !== false && c?.length) jar = c.at(-1); return { code: r.status, to: r.headers.get('location'), text: await r.text() } }
 const api = async (name, body, o = {}) => { const r = await call(`/api/${name}.php`, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json', 'X-PHK': '1' }, jar: o.admin ? undefined : false }); return { code: r.code, ...JSON.parse(r.text) } }
 const csrf = async page => (await call(page)).text.match(/name="csrf" value="([a-f0-9]{64})"/)?.[1]
-const form = async (page, data, files = []) => { const f = new FormData(); f.set('csrf', data.csrf ?? await csrf(page)); for (const [k, v] of Object.entries(data)) if (k !== 'csrf') f.set(k, v); for (const [k, p, type] of files) f.set(k, new Blob([fs.readFileSync(p)], { type }), path.basename(p)); return call(page, { method: 'POST', body: f }) }
+const form = async (page, data, files = []) => { const f = new FormData(); f.set('csrf', data.csrf ?? await csrf(page)); for (const [k, v] of Object.entries(data)) if (k !== 'csrf') for (const x of [v].flat()) f.append(k, x); for (const [k, p, type] of files) f.set(k, new Blob([fs.readFileSync(p)], { type }), path.basename(p)); return call(page, { method: 'POST', body: f }) }
 const catalog = async () => JSON.parse((await call('/api/catalog.php', { jar: false })).text)
+const rsf = n => '₹' + n.toLocaleString('en-IN')
 let n = 0; const once = () => `test-${Date.now()}-${String(n++).padStart(6, '0')}`
 const who = { name: 'Test Grahak', phone: '+91 98765 43210', pincode: '110001', line: '12, Test Gali, Karol Bagh', landmark: 'Mandir', city: 'Delhi', state: 'Delhi', email: '' }
 const bag = (x = {}) => [{ id: 'batua', colour: 'tan', size: '', qty: 1, price: 1499, ...x }]
@@ -22,7 +23,8 @@ const settings = x => form('/admin/settings.php', { delivery_fee: '0', free_over
 // shop closed, and nobody gets in without signing in
 ok('catalogue has 8 products', (await catalog()).products.length === 8)
 ok('closed shop refuses orders', (await order()).code === 403)
-for (const p of ['', 'orders.php', 'orders.php?csv=1', 'order.php?ref=x', 'products.php', 'product.php', 'settings.php', 'team.php']) ok(`admin/${p} needs sign-in`, (await call('/admin/' + p, { jar: false })).to === '/admin/login.php')
+for (const p of ['', 'orders.php', 'orders.php?csv=1', 'order.php?ref=x', 'products.php', 'product.php', 'settings.php', 'team.php', 'inventory.php', 'inventory.php?csv=1', 'customers.php?csv=1', 'sellers.php', 'seller.php?id=1', 'coupons.php', 'live.php', 'reports.php', 'invoice.php?ref=x', 'activity.php', 'account.php', 'earnings.php'])
+  ok(`admin/${p} needs sign-in`, (await call('/admin/' + p, { jar: false })).to === '/admin/login.php')
 ok('wrong password refused', (await form('/admin/login.php', { email: EMAIL, password: 'nope' })).text.includes('password is not right'))
 const before = jar; ok('one login: no email box', !(await call('/admin/login.php')).text.includes('name="email"')); ok('one login: the password is enough', (await form('/admin/login.php', { password: PASS })).to === '/admin/')
 ok('session id changes at sign-in', before !== jar)
@@ -108,8 +110,158 @@ ok('pages follow the settings', (await text('returns')).includes('within 7 days'
 await settings({ ...facts, return_days: '0', delivery_fee: '0' }); ok('no-returns and free-delivery wording', (await text('returns')).includes('do not take items back') && (await text('shipping')).includes('Delivery is free'))
 
 // a second person on the team: now the email is needed
-await form('/admin/team.php', { do: 'add', name: 'Dusra', email: 'two@example.com', new: 'another-pass-1' })
+ok('staff need at least one area', (await form('/admin/team.php', { do: 'add', name: 'Dusra', email: 'two@example.com', new: 'another-pass-1', role: 'staff' }), !(await call('/admin/team.php')).text.includes('two@example.com')))
+await form('/admin/team.php', { do: 'add', name: 'Dusra', email: 'two@example.com', new: 'another-pass-1', role: 'staff', 'areas[]': ['orders', 'nonsense'] })
 const first = jar; jar = ''; ok('two logins: email box is back', (await call('/admin/login.php')).text.includes('name="email"')); ok('two logins: password alone is refused', (await form('/admin/login.php', { password: PASS })).text.includes('do not match')); ok('two logins: email and password work', (await form('/admin/login.php', { email: EMAIL, password: PASS })).to === '/admin/'); jar = first
+
+// ---------------------------------------------------------------- staff with limited access
+const signIn = async (email, password) => { const keep = jar; jar = ''; const r = await form('/admin/login.php', { email, password }); const mine = jar; jar = keep; return r.to === '/admin/' ? mine : null }
+const as = async (who, f) => { const keep = jar; jar = who; try { return await f() } finally { jar = keep } }
+const staff = await signIn('two@example.com', 'another-pass-1'); ok('staff can sign in', !!staff)
+await as(staff, async () => {
+  ok('staff opens orders', (await call('/admin/orders.php')).code === 200)
+  for (const p of ['products.php', 'product.php?id=batua', 'settings.php', 'team.php', 'customers.php', 'reports.php', 'live.php', 'sellers.php', 'coupons.php', 'inventory.php', 'activity.php']) ok(`staff without access: ${p} refused`, (await call('/admin/' + p)).code === 403)
+  ok('staff menu only shows their parts', !(await call('/admin/')).text.includes('href="/admin/settings.php"') && (await call('/admin/')).text.includes('href="/admin/orders.php"'))
+  ok('staff cannot change settings by posting', (await form('/admin/settings.php', { csrf: await csrf('/admin/orders.php'), shop_open: '0' })).code === 403 && (await catalog()).open === true)
+  ok('staff without money see no sales total', !(await call('/admin/')).text.includes('sold this month'))
+})
+const twoId = (await call('/admin/team.php')).text.match(/name="id" value="(\d+)"/)[1]
+await form('/admin/team.php', { do: 'access', id: twoId, role: 'staff', 'areas[]': ['orders', 'stock'] }); ok('owner gives more access, it works at once', await as(staff, async () => (await call('/admin/inventory.php')).code === 200))
+ok('owner cannot switch themselves off', (await form('/admin/team.php', { do: 'switch', id: '1' }), (await call('/admin/team.php')).code === 200))
+await form('/admin/team.php', { do: 'switch', id: twoId }); ok('switched-off staff are signed out', await as(staff, async () => (await call('/admin/orders.php')).to === '/admin/login.php')); ok('and cannot sign in', !(await signIn('two@example.com', 'another-pass-1')))
+await form('/admin/team.php', { do: 'switch', id: twoId })
+ok('activity log records who did what', /Added Dusra.*as staff/.test((await call('/admin/activity.php')).text) && (await call('/admin/activity.php')).text.includes('Changed what Dusra can open'))
+
+// ---------------------------------------------------------------- coupons
+await form('/admin/coupons.php', { do: 'add', code: 'pagal10', kind: 'pct', value: '10', min_total: '', max_off: '', uses: '', per_phone: '1', ends: '' })
+await form('/admin/coupons.php', { do: 'add', code: 'SAU', kind: 'flat', value: '100', min_total: '1000', max_off: '', uses: '1', ends: '' })
+await form('/admin/coupons.php', { do: 'add', code: 'PURANA', kind: 'flat', value: '100', ends: '2020-01-01' })
+ok('coupon box shows when a coupon works', (await catalog()).coupons === true)
+const cbag = [{ id: 'kandha', colour: 'tan', size: '', qty: 1, price: 3499 }]
+let c = await api('coupon', { code: 'Pagal10', phone: '9811000001', items: cbag }); ok('coupon preview: 10% of full price', c.off === 349 && c.code === 'PAGAL10', JSON.stringify(c))
+ok('coupon not on bargained prices', (await api('coupon', { code: 'PAGAL10', items: [{ ...cbag[0], price: 2999 }] })).code === 422)
+ok('expired coupon refused', (await api('coupon', { code: 'PURANA', items: cbag })).code === 422); ok('unknown coupon refused', (await api('coupon', { code: 'NOPE', items: cbag })).code === 422)
+let co = await order({ phone: '9811000001', coupon: 'pagal10', items: cbag }); o = await api('track', { token: co.token }); ok('order takes the coupon off', o.discount === 349 && o.total === 3499 - 349 && o.coupon === 'PAGAL10', JSON.stringify([o.discount, o.total]))
+c = await order({ phone: '9811000001', coupon: 'PAGAL10', items: cbag }); ok('once per mobile number', c.code === 422 && !!c.fields?.coupon)
+ok('a forged discount is not possible', (await order({ phone: '9811000002', coupon: 'PAGAL10', items: [{ ...cbag[0], price: 2999 }] })).fields?.coupon)
+const s1 = await order({ phone: '9811000003', coupon: 'SAU', items: cbag }); ok('flat coupon', (await api('track', { token: s1.token })).discount === 100)
+ok('a coupon for one order is used up', (await order({ phone: '9811000004', coupon: 'SAU', items: cbag })).fields?.coupon?.includes('khatam'))
+await api('track', { token: s1.token, cancel: true }); ok('cancelling gives the coupon back', (await api('coupon', { code: 'SAU', items: cbag })).off === 100)
+ok('coupon page shows uses and money given', /PAGAL10.*?1<\/td><td class="n">₹349/s.test((await call('/admin/coupons.php')).text))
+
+// ---------------------------------------------------------------- stock page and history
+const invRows = html => [...html.matchAll(/id=([a-z0-9-]+)">[^<]+<\/a>.*?name="r\[(\d+)\]\[pid\]" value="(\d+)"><input type="hidden" name="r\[\d+\]\[ckey\]" value="([^"]*)"><input type="hidden" name="r\[\d+\]\[size\]" value="([^"]*)"><input type="hidden" name="r\[\d+\]\[was\]" value="([^"]*)">/gs)].map(m => ({ slug: m[1], n: m[2], pid: m[3], ckey: m[4], size: m[5], was: m[6] }))
+const stockForm = async (slug, ckey, x, size = '') => { const r = invRows((await call('/admin/inventory.php')).text).find(z => z.slug === slug && z.ckey === ckey && z.size === size); const p = `r[${r.n}]`; return form('/admin/inventory.php', { [`${p}[pid]`]: r.pid, [`${p}[ckey]`]: ckey, [`${p}[size]`]: size, [`${p}[was]`]: r.was, why: 'received', note: '', ...Object.fromEntries(Object.entries(x).map(([k, v]) => [`${p}[${k}]`, v])) }) }
+const realTan = async () => +invRows((await call('/admin/inventory.php')).text).find(z => z.slug === 'batua' && z.ckey === 'tan').was
+const before2 = invRows((await call('/admin/inventory.php')).text).find(z => z.slug === 'batua' && z.ckey === 'tan')
+await order(); await stockForm('batua', 'tan', { count: String(+before2.was + 10), was: before2.was }); ok('stock page adds what was typed, and keeps a sale made meanwhile', await realTan() === +before2.was - 1 + 10, [before2.was, await realTan()])
+await stockForm('batua', 'tan', { sku: 'PHK-BAT-TAN' }); ok('SKU saved', (await call('/admin/inventory.php')).text.includes('value="PHK-BAT-TAN"'))
+await stockForm('peti', 'tan', { sku: 'phk-bat-tan', count: '3' }, '30'); ok('the same SKU twice is refused', [...(await call('/admin/inventory.php')).text.matchAll(/value="phk-bat-tan"/gi)].length === 1)
+ok('a size that was not counted starts being counted', (await catalog()).products.find(z => z.id === 'peti').stock.tan['30'] === 3)
+let hist = (await call('/admin/inventory.php')).text; ok('history shows sales with their order', /Sold <a href="\/admin\/order.php\?ref=PHK-/.test(hist)); ok('history shows stock received', hist.includes('Stock received'))
+ok('cancelled order puts stock back in the history', hist.includes('Order cancelled'))
+await stockForm('batua', 'tan', { low: '50' }); ok('own low-stock number works', (await call('/admin/inventory.php?show=low')).text.includes('PHK-BAT-TAN'))
+ok('stock list downloads', (await call('/admin/inventory.php?csv=1')).text.includes('PHK-BAT-TAN'))
+
+// ---------------------------------------------------------------- sellers
+await settings({ ...facts, free_over: '0', sellers_open: '1', default_commission: '20' })
+ok('sell page is open', (await call('/sell.php', { jar: false })).code === 200 && (await catalog()).sell === true)
+const app = { shop: 'Kanpur Leather', name: 'Ramesh', phone: '9812345678', email: '', city: 'Kanpur', state: 'Uttar Pradesh', about: 'Wallets and belts, 12 years, own workshop.', site: '' }
+ok('a short application is refused', (await api('apply', { ...app, about: 'wallets' })).code === 422); ok('application accepted', (await api('apply', app)).code === 200)
+ok('robots get a fake yes and nothing saved', (await api('apply', { ...app, shop: 'Spam Co', site: 'http://spam' })).code === 200 && !(await call('/admin/sellers.php?show=applied')).text.includes('Spam Co'))
+ok('application waits for the team', (await call('/admin/sellers.php?show=applied')).text.includes('Kanpur Leather'))
+r = await form('/admin/sellers.php', { do: 'add', name: 'Chamda Works' }); const sp = r.to; ok('seller added', /\/admin\/seller\.php\?id=\d+/.test(sp))
+await form(sp, { do: 'details', name: 'Chamda Works', person: 'Asha', phone: '9800000001', email: 'chamda@example.com', city: 'Agra', state: 'Uttar Pradesh', address: 'Shop 4, Agra', gstin: '', commission: '25', pay_to: 'asha@upi', note: '' })
+await form(sp, { do: 'login', email: 'seller@example.com', who: 'Asha', pass: 'seller-pass-1' })
+ok('an applied seller cannot sign in yet', (await form(sp, { do: 'status', to: 'applied' }), !(await signIn('seller@example.com', 'seller-pass-1'))))
+await form(sp, { do: 'status', to: 'active' })
+const sel = await signIn('seller@example.com', 'seller-pass-1'); ok('seller signs in', !!sel)
+const sbase = { ...base, name: 'Chamda Batua', what: 'Wallet', price: '1200', floor: '900', sizes: '', 'c[0][name]': 'Kala', 'c[0][hex]': '#111111', 'c[0][stock][_]': '5' }
+let sslug
+await as(sel, async () => {
+  for (const p of ['settings.php', 'team.php', 'customers.php', 'reports.php', 'live.php', 'sellers.php', 'coupons.php', 'activity.php', 'waiting.php']) ok(`seller cannot open ${p}`, (await call('/admin/' + p)).code === 403)
+  ok('seller does not see the shop\'s orders', !(await call('/admin/orders.php')).text.includes(a.ref)); ok('nor open one', (await call(page)).to === '/admin/orders.php')
+  ok('nor edit the shop\'s products', (await call('/admin/product.php?id=batua')).to === '/admin/products.php')
+  const bid = (await call('/admin/products.php')).text.match(/name="id" value="(\d+)"/); ok('seller\'s product list is empty', !bid)
+  r = await form('/admin/product.php', sbase, [['photo[0]', photo, 'image/webp']]); sslug = r.to?.split('id=')[1]; ok('seller adds a product', !!sslug, r.text.match(/role="alert">(.*?)<\/div>/)?.[1])
+  ok('it waits for approval', (await call('/admin/product.php?id=' + sslug)).text.includes('Waiting for the Pagal Hai Kya team'))
+  ok('seller cannot approve their own', (await form('/admin/product.php?id=' + sslug, { do: 'approve' }), (await call('/admin/product.php?id=' + sslug)).text.includes('Waiting for the Pagal Hai Kya team')))
+})
+ok('a waiting product is not in the shop', !(await catalog()).products.some(z => z.id === sslug))
+ok('the team sees it to approve', (await call('/admin/products.php?show=pending')).text.includes('Chamda Batua'))
+await form('/admin/product.php?id=' + sslug, { do: 'refuse', review_note: 'Photo is blurry' }); ok('sent back with a note', await as(sel, async () => (await call('/admin/product.php?id=' + sslug)).text.includes('Photo is blurry')))
+await as(sel, () => form('/admin/product.php?id=' + sslug, { ...sbase, 'c[0][key]': 'kala', 'c[0][img]': '' }))
+await form('/admin/product.php?id=' + sslug, { do: 'approve' })
+let sp1 = (await catalog()).products.find(z => z.id === sslug); ok('approved: in the shop with the maker\'s name', sp1?.by === 'Chamda Works', JSON.stringify(sp1?.by))
+ok('product page names the maker', (await call('/product.php?p=' + sslug, { jar: false })).code === 200)
+await as(sel, async () => { const ss = invRows((await call('/admin/inventory.php')).text); ok('seller\'s stock page has only theirs', ss.length === 1 && ss[0].slug === sslug); await stockForm(sslug, 'kala', { count: '7' }) })
+ok('a stock change needs no approval', (await catalog()).products.find(z => z.id === sslug)?.stock.kala[''] === 7)
+await as(sel, () => form('/admin/product.php?id=' + sslug, { ...sbase, price: '1300', 'c[0][key]': 'kala', 'c[0][stock][_]': '7', 'c[0][was][_]': '7' }))
+ok('a price change goes back for approval', !(await catalog()).products.some(z => z.id === sslug)); await form('/admin/product.php?id=' + sslug, { do: 'approve' })
+
+// a basket with the shop's and the seller's things: two parcels
+const mix = await order({ phone: '9811000009', items: [{ id: 'batua', colour: 'tan', size: '', qty: 1, price: 1499 }, { id: sslug, colour: 'kala', size: '', qty: 2, price: 1300 }] })
+ok('two makers, two parcels', mix.parcels === 2, JSON.stringify(mix))
+const m1 = await api('track', { token: mix.token }), m2 = await api('track', { token: m1.others[0]?.token }); ok('each parcel knows the other', m1.others.length === 1 && m2.others[0].ref === m1.ref)
+ok('delivery is charged once', m1.delivery + m2.delivery === 80 && m1.total + m2.total === 1499 + 2600 + 80, JSON.stringify([m1.total, m2.total]))
+ok('the seller\'s parcel names the seller', m2.by === 'Chamda Works' && m1.by === '')
+const spage = `/admin/order.php?ref=${m2.ref}`
+await as(sel, async () => {
+  const list = (await call('/admin/orders.php')).text; ok('seller sees their parcel only', list.includes(m2.ref) && !list.includes(m1.ref))
+  ok('seller cannot open the shop\'s parcel', (await call(`/admin/order.php?ref=${m1.ref}`)).to === '/admin/orders.php')
+  await form(spage, { to: 'confirmed' }); await form(spage, { to: 'shipped', courier: 'Delhivery', tracking: 'S1' }); await form(spage, { to: 'delivered' })
+  ok('seller ships their own parcel', (await api('track', { token: m2.token })).status === 'delivered')
+  ok('seller earns price minus commission', (await call('/admin/earnings.php')).text.includes(rsf(2600 - 650)), rsf(1950))
+})
+ok('owner sees what the seller is owed', (await call(sp)).text.includes(rsf(1950)))
+await form(sp, { do: 'payout', way: 'out', amount: '1000', on: '2026-12-01', ref: 'UPI123', note: '' }); ok('a payment lowers what is owed', (await call(sp)).text.includes(rsf(950)))
+await as(sel, () => form('/admin/account.php', { do: 'details', person: 'Asha', phone: '9800000001', address: 'Shop 4', pay_to: 'thief@upi' })); ok('a change to payment details is flagged', (await call(sp)).text.includes('changed where they get paid'))
+await form(sp, { do: 'status', to: 'paused' }); ok('pausing a seller hides their products', !(await catalog()).products.some(z => z.id === sslug)); ok('a paused seller can still sign in', !!(await signIn('seller@example.com', 'seller-pass-1')))
+await form(sp, { do: 'status', to: 'refused' }); ok('a turned-down seller cannot sign in', !(await signIn('seller@example.com', 'seller-pass-1')) && await as(sel, async () => (await call('/admin/')).to === '/admin/login.php'))
+await form(sp, { do: 'status', to: 'active' })
+
+// ---------------------------------------------------------------- returns and refunds
+const adv = async (ref, ...steps) => { for (const to of steps) await form(`/admin/order.php?ref=${ref}`, to === 'shipped' ? { to, courier: 'X', tracking: '1' } : to === 'returned' ? { to, restock: '1' } : { to }) }
+await settings({ ...facts, return_days: '7' })
+const rt = await order({ phone: '9811000010' }); ok('no return before delivery', (await api('track', { token: rt.token })).canReturn.length === 0)
+await adv(rt.ref, 'confirmed', 'shipped', 'delivered'); o = await api('track', { token: rt.token }); ok('after delivery every reason is allowed', o.canReturn.join() === 'damaged,wrong,size,mind', o.canReturn)
+ok('a bad UPI ID is refused', (await api('track', { token: rt.token, return: { reason: 'mind', upi: 'not upi' } })).code === 422)
+ok('a made-up reason is refused', (await api('track', { token: rt.token, return: { reason: 'free money' } })).code === 409)
+o = await api('track', { token: rt.token, return: { reason: 'mind', note: 'Colour is different', upi: 'grahak@okaxis' } }); ok('customer asks to return it', o.status === 'return_asked' && o.canReturn.length === 0)
+ok('the team sees the reason and UPI ID', /Changed their mind.*grahak@okaxis/s.test((await call(`/admin/order.php?ref=${rt.ref}`)).text))
+const t0 = await realTan(); await adv(rt.ref, 'returned'); ok('returned item goes back in stock', await realTan() === t0 + 1, [t0, await realTan()])
+await form(`/admin/order.php?ref=${rt.ref}`, { do: 'refund', amount: '99999', on: '2026-12-20', how: '' }); ok('refund cannot be more than the order', !(await api('track', { token: rt.token })).refund)
+await form(`/admin/order.php?ref=${rt.ref}`, { do: 'refund', amount: '1499', on: '2026-12-20', how: 'UPI 5550' }); o = await api('track', { token: rt.token }); ok('refund recorded, customer sees it', o.refund === 1499 && o.refundOn === '20 Dec 2026')
+await settings({ ...facts, return_days: '0' }); const rt2 = await order({ phone: '9811000011' }); await adv(rt2.ref, 'confirmed', 'shipped', 'delivered')
+ok('without a return window only damaged or wrong items', (await api('track', { token: rt2.token })).canReturn?.join() === 'damaged,wrong', JSON.stringify(await api('track', { token: rt2.token })).slice(0, 300))
+await api('track', { token: rt2.token, return: { reason: 'damaged' } }); await form(`/admin/order.php?ref=${rt2.ref}`, { to: 'delivered', why: 'Photo shows no damage' }); ok('the team can refuse a return', (await api('track', { token: rt2.token })).status === 'delivered')
+
+// ---------------------------------------------------------------- invoices
+await settings({ ...facts, gstin: '07ABCDE1234F1Z5', business_state: 'Delhi', gst_rate: '12', invoice_prefix: 'phk' })
+const yy = +new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', year: '2-digit' }), mm = +new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', month: 'numeric' }), fy = mm >= 4 ? `${yy}-${yy + 1}` : `${yy - 1}-${yy}`
+const i1 = await order({ phone: '9811000012' }); ok('no invoice before confirming', (await call(`/admin/invoice.php?ref=${i1.ref}`)).to?.includes('order.php'))
+await adv(i1.ref, 'confirmed'); let iv = (await call(`/admin/invoice.php?ref=${i1.ref}`)).text
+ok('tax invoice with a yearly number', iv.includes('Tax invoice') && iv.includes(`PHK/${fy}/0001`), iv.match(/No\. <b>(.*?)</)?.[1]); ok('same state: CGST and SGST', iv.includes('<th class="n">CGST</th>') && !iv.includes('IGST'))
+ok('tax is taken out of the price, split in two', iv.includes('₹1,338.39') && iv.includes('₹80.31') && iv.includes('₹80.30'), iv.match(/<tbody>.*?<\/tr>/s)?.[0].replace(/\s+/g, ' '))
+ok('opening it again keeps the number', (await call(`/admin/invoice.php?ref=${i1.ref}`)).text.includes(`PHK/${fy}/0001`))
+const i2 = await order({ phone: '9811000013', state: 'Maharashtra', pincode: '400001', city: 'Mumbai' }); await adv(i2.ref, 'confirmed'); iv = (await call(`/admin/invoice.php?ref=${i2.ref}`)).text
+ok('next number, other state: IGST', iv.includes(`PHK/${fy}/0002`) && iv.includes('IGST') && !iv.includes('CGST'))
+const sx = await order({ phone: '9811000014', items: [{ id: sslug, colour: 'kala', size: '', qty: 1, price: 1300 }] }); await adv(sx.ref, 'confirmed'); iv = (await call(`/admin/invoice.php?ref=${sx.ref}`)).text
+ok('seller\'s invoice is in their name and numbering', iv.includes('Chamda Works') && iv.includes(`PHK-S`) && iv.includes('Bill of supply'))
+
+// ---------------------------------------------------------------- live visitors, customers, reports
+const vid = 'abcdefghij0123456789'
+ok('a check-in from a visitor', (await api('ping', { v: vid, p: 'product', s: 'kandha', b: 2, bv: 5000, n: true, r: 'l.instagram.com' })).code === 200)
+ok('a bad visitor id is refused', (await api('ping', { v: 'x', p: 'home' })).code === 400)
+await api('ping', { v: vid, p: 'checkout', b: 2, bv: 5000, n: true, h: 1 })
+const lv = (await call('/admin/live.php')).text; ok('live page shows who is on now', />1<\/span><\/h1>/.test(lv) && lv.includes('Checkout') && lv.includes('Instagram') && lv.includes('2 things, ₹5,000'), lv.match(/<h1>.*?<\/h1>/s)?.[0])
+ok('the team\'s own visits are not counted', (await api('ping', { v: 'teamvisitor000000000', p: 'home', n: true }, { admin: true }), !(await call('/admin/live.php')).text.includes('>2</span></h1>')))
+ok('most viewed products are listed', /Kandha<\/span><span>1 view,/.test((await call('/admin/live.php')).text))
+const cu = (await call('/admin/customers.php?q=9811000001')).text; ok('customer list groups by phone', cu.includes('Test Grahak') && cu.includes('+91 9811000001'))
+ok('customer list downloads', (await call('/admin/customers.php?csv=1')).text.includes('+91 9811000001'))
+const rp = (await call('/admin/reports.php?range=fy')).text; ok('reports show sales and bargaining', rp.includes('Given away in bargaining') && rp.includes('PAGAL10') && rp.includes('Chamda Works'))
+ok('report downloads', (await call('/admin/reports.php?range=fy&csv=products')).text.includes('Batua'))
+ok('privacy page tells people about visit counting and sellers', (await text('privacy')).includes('random number') && (await text('privacy')).includes('Banane wala'))
 
 // lockouts
 for (let i = 0; i < 12; i++) await api('track', { ref: 'ZZZZZZ', phone: '9000000000' }); ok('guessing order numbers gets blocked', (await api('track', { ref: 'ZZZZZZ', phone: '9000000000' })).code === 429)

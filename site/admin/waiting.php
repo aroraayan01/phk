@@ -1,6 +1,6 @@
 <?php
 require __DIR__ . '/../../app/admin.php';
-$u = admin();
+$u = admin('marketing');
 if (is_post()) {
     if (post('do') === 'remove') { q('DELETE FROM waiting WHERE phone = ?', [post('phone')]); flash('Removed.'); }
     if (post('do') === 'clear') { q('DELETE FROM waiting'); flash('The list is empty now.'); }

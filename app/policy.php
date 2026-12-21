@@ -50,7 +50,7 @@ $names = ['returns' => 'Returns and refunds', 'shipping' => 'Shipping', 'privacy
 <ul><li>It must be unused, with its original packing.</li><li><?= setting('return_courier') === 'us' ? 'We pay for the return courier.' : 'You pay for the return courier.' ?></li><?= $fee ? '<li>The delivery charge you paid on the order is not refunded.</li>' : '' ?></ul>
 <?php else: ?><p>We do not take items back for a change of mind. Please check the size and colour before you order.</p><?php endif ?>
 <h2>How to return something</h2>
-<p>Message <?= $wa ?> or write to <?= $mail ?> with your order number and the reason. We will tell you where to send it or arrange a pickup. Please don't send anything back before you hear from us.</p>
+<p>Open <a href="order.html">your order page</a> and press "Return karna hai?", or message <?= $wa ?> or write to <?= $mail ?> with your order number and the reason. We will tell you where to send it or arrange a pickup. Please don't send anything back before you hear from us.</p>
 <h2>When you get the money</h2>
 <p>We check the item when it reaches us and send the refund within <?= $d($refund, 'working day') ?> of that. You paid in cash, so we refund by UPI or bank transfer to an account you choose.</p>
 
@@ -73,18 +73,21 @@ $names = ['returns' => 'Returns and refunds', 'shipping' => 'Shipping', 'privacy
 <h2>What we collect</h2>
 <ul><li><b>When you order:</b> your name, mobile number, delivery address, what you bought and, if you add it, your email.</li>
 <li><b>If you join the opening list:</b> your mobile number and what is in your bag. We use it once, to tell you the shop is open, then delete the list.</li>
-<li><b>Automatically:</b> your internet (IP) address, which we save with your order and use to block misuse.</li></ul>
+<li><b>If you ask to return something:</b> the reason, and the UPI ID you give us for the refund.</li>
+<li><b>Automatically:</b> your internet (IP) address, which we save with your order and use to block misuse.</li>
+<li><b>While you look around:</b> a random number your browser keeps, the page you are on, which products you open and how much is in your bag. We use it to count visitors and see which products people like. It is not linked to your name, and we don't save your IP address with it. We delete it after 120 days.</li></ul>
 <p>We do not ask for card details. Orders are paid in cash.</p>
 <h2>Why we use it</h2>
 <p>To deliver your order, talk to you about it, handle returns, stop fake orders and keep the records the law asks for. We do not sell your information or use it for ads.</p>
 <h2>Who else sees it</h2>
 <ul><li>The courier gets your name, address and phone number, so they can deliver.</li>
+<li>Some products are made and shipped by other makers who sell here. Their name is on the product page, next to "Banane wala". If you buy one, that maker gets your name, address, phone number and order, so they can send it, and nothing else.</li>
 <li>The company that hosts our website stores the data for us.</li>
 <li>Our letters (fonts) load from Google, so Google sees your IP address when a page opens.</li>
 <li>If you message us on WhatsApp, WhatsApp's own privacy policy applies.</li>
 <li>Government bodies, when the law requires it.</li></ul>
 <h2>What stays on your phone or computer</h2>
-<p>Your bag, your bargains and the address from your last order are saved in your own browser to save you typing. Clear your browser data for this site to remove them. We do not use advertising or tracking cookies.</p>
+<p>Your bag, your bargains, the address from your last order and the random visit number are saved in your own browser. Clear your browser data for this site to remove them. We do not use advertising or tracking cookies.</p>
 <h2>How long we keep it</h2>
 <p>We keep order records for as long as Indian tax law requires, then delete them.</p>
 <h2>Your choices</h2>

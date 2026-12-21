@@ -30,16 +30,19 @@ function db(): PDO
 }
 
 // To change the database later: raise SCHEMA and add the SQL under the new number.
-const SCHEMA = 2;
+const SCHEMA = 3;
 function migrate(PDO $pdo): void
 {
     if ((int) $pdo->query('PRAGMA user_version')->fetchColumn() >= SCHEMA) return;
     $pdo->exec('BEGIN IMMEDIATE');
-    $v = (int) $pdo->query('PRAGMA user_version')->fetchColumn();
-    if ($v < 1) { $pdo->exec((string) file_get_contents(__DIR__ . '/schema.sql')); seed($pdo); }
-    if ($v < 2) $pdo->exec("CREATE TABLE waiting (phone TEXT PRIMARY KEY, items TEXT NOT NULL DEFAULT '[]', at TEXT NOT NULL DEFAULT (datetime('now')))");   // people who want to know when the shop opens
-    $pdo->exec('PRAGMA user_version = ' . SCHEMA);
-    $pdo->exec('COMMIT');
+    try {
+        $v = (int) $pdo->query('PRAGMA user_version')->fetchColumn();
+        if ($v < 1) { $pdo->exec((string) file_get_contents(__DIR__ . '/schema.sql')); seed($pdo); }
+        if ($v < 2) $pdo->exec("CREATE TABLE waiting (phone TEXT PRIMARY KEY, items TEXT NOT NULL DEFAULT '[]', at TEXT NOT NULL DEFAULT (datetime('now')))");   // people who want to know when the shop opens
+        if ($v < 3) $pdo->exec((string) file_get_contents(__DIR__ . '/schema-3.sql'));   // team roles, sellers, stock history, coupons, returns, invoices, visitors
+        $pdo->exec('PRAGMA user_version = ' . SCHEMA);
+        $pdo->exec('COMMIT');
+    } catch (Throwable $e) { $pdo->exec('ROLLBACK'); throw $e; }
 }
 
 function seed(PDO $pdo): void
@@ -87,6 +90,12 @@ const SETTINGS = [
     'grievance_role'  => 'Grievance Officer',
     'policies_live'   => '0',
     'waiting_list'    => '1',   // while the shop is closed, people can leave a number
+    'low_stock'       => '3',   // "running low" at this many or fewer, unless a variant has its own number
+    'gst_rate'        => '',    // percent, for products without their own; empty: invoices carry no tax lines
+    'business_state'  => '',    // decides CGST + SGST or IGST on invoices
+    'invoice_prefix'  => 'PHK',
+    'sellers_open'    => '0',   // 1: the "Sell with us" form takes applications
+    'default_commission' => '20',
 ];
 // What still has to be filled in before the policy pages can be shown.
 function policy_gaps(): array
@@ -166,6 +175,29 @@ const STATES = ['Andaman and Nicobar Islands', 'Andhra Pradesh', 'Arunachal Prad
     'Delhi', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jammu and Kashmir', 'Jharkhand', 'Karnataka', 'Kerala', 'Ladakh', 'Lakshadweep', 'Madhya Pradesh', 'Maharashtra',
     'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Puducherry', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal'];
 
+// What makes a product (as p) visible and buyable: switched on, approved, and its seller (if any) is active.
+const ON_SALE = "p.active = 1 AND p.review = '' AND (p.seller_id IS NULL OR p.seller_id IN (SELECT id FROM sellers WHERE status = 'active'))";
+
+/* -------------------------------------------------------------------- stock */
+
+function low_at(?int $own): int { return $own ?? (int) setting('low_stock'); }
+// Changes a counted stock number by $change and writes down why. Returns the new count, or null if that variant is not counted.
+// The count never goes below 0: a bigger take is cut to what is there.
+function stock_move(int $pid, string $ckey, string $size, int $change, string $why, string $ref = '', string $by = ''): ?int
+{
+    $now = qv('SELECT qty FROM stock WHERE product_id = ? AND ckey = ? AND size = ?', [$pid, $ckey, $size]);
+    if ($now === false) return null;
+    $change = max($change, -(int) $now);
+    if ($change === 0) return (int) $now;
+    q('UPDATE stock SET qty = qty + ? WHERE product_id = ? AND ckey = ? AND size = ?', [$change, $pid, $ckey, $size]);
+    q('INSERT INTO stock_moves (product_id, ckey, size, change, qty_after, why, ref, by_who) VALUES (?,?,?,?,?,?,?,?)', [$pid, $ckey, $size, $change, (int) $now + $change, $why, $ref, $by]);
+    return (int) $now + $change;
+}
+function stock_log(int $pid, string $ckey, string $size, int $change, int $after, string $why, string $ref = '', string $by = ''): void
+{
+    if ($change) q('INSERT INTO stock_moves (product_id, ckey, size, change, qty_after, why, ref, by_who) VALUES (?,?,?,?,?,?,?,?)', [$pid, $ckey, $size, $change, $after, $why, $ref, $by]);
+}
+
 // Can any colour and size of this product be bought? A colour without a stock row is not counted, so it can.
 function any_stock(int $id): bool
 {
@@ -179,27 +211,72 @@ function any_stock(int $id): bool
 
 /* ------------------------------------------------------------------- orders */
 
-const STATUSES = ['new' => 'New', 'confirmed' => 'Confirmed', 'shipped' => 'Shipped', 'delivered' => 'Delivered', 'cancelled' => 'Cancelled', 'returned' => 'Returned'];
+const STATUSES = ['new' => 'New', 'confirmed' => 'Confirmed', 'shipped' => 'Shipped', 'delivered' => 'Delivered', 'return_asked' => 'Return asked', 'cancelled' => 'Cancelled', 'returned' => 'Returned'];
 const PAYMENTS = ['cod' => 'Cash on delivery'];
 // where an order can go from each status: forward, or one step back to fix a mistake
 const MOVES = ['new' => ['confirmed', 'cancelled'], 'confirmed' => ['shipped', 'cancelled', 'new'], 'shipped' => ['delivered', 'returned', 'confirmed'],
-    'delivered' => ['returned', 'shipped'], 'cancelled' => [], 'returned' => []];
+    'delivered' => ['return_asked', 'returned', 'shipped'], 'return_asked' => ['returned', 'delivered'], 'cancelled' => [], 'returned' => []];
+// orders that count as sold
+const SOLD = "status NOT IN ('cancelled', 'returned')";
+const RETURN_WHY = ['damaged' => 'Damaged or faulty', 'wrong' => 'Wrong item sent', 'size' => 'Size does not fit', 'mind' => 'Changed their mind'];
 
 // Moves an order and puts its stock back when it is cancelled (or returned in good shape). Returns an error or null.
 function move_order(int $id, string $to, string $by, string $note = '', bool $restock = true): ?string
 {
     return transact(function () use ($id, $to, $by, $note, $restock) {
-        $o = q1('SELECT status FROM orders WHERE id = ?', [$id]);
-        if (!$o || !in_array($to, MOVES[$o['status']], true)) return 'That order has already moved on. Reload the page.';
+        $o = q1('SELECT status, ref FROM orders WHERE id = ?', [$id]);
+        if (!$o || !isset(MOVES[$o['status']]) || !in_array($to, MOVES[$o['status']], true)) return 'That order has already moved on. Reload the page.';
         q('UPDATE orders SET status = ? WHERE id = ?', [$to, $id]);
         q('INSERT INTO order_events (order_id, status, note, by_who) VALUES (?, ?, ?, ?)', [$id, $to, $note, $by]);
         if ($to === 'cancelled' || ($to === 'returned' && $restock)) {
             foreach (q('SELECT product_id, ckey, size, qty FROM order_items WHERE order_id = ?', [$id])->fetchAll() as $i) {
-                q('UPDATE stock SET qty = qty + ? WHERE product_id = ? AND ckey = ? AND size = ?', [$i['qty'], $i['product_id'], $i['ckey'], $i['size']]);
+                if ($i['product_id'] !== null) stock_move((int) $i['product_id'], $i['ckey'], $i['size'], (int) $i['qty'], $to === 'cancelled' ? 'Order cancelled' : 'Returned', $o['ref'], $by);
             }
         }
         return null;
     });
+}
+// When the order reached the customer, or null.
+function delivered_at(int $id): ?string { return qv("SELECT at FROM order_events WHERE order_id = ? AND status = 'delivered' ORDER BY id DESC LIMIT 1", [$id]) ?: null; }
+// Which return reasons the customer can pick now. Empty: no return possible.
+// As the returns policy promises: damaged or wrong items within the return window (7 days if there is none), anything else within the window.
+function return_options(array $o): array
+{
+    if ($o['status'] !== 'delivered' || $o['test'] || !policies_live() || !($at = delivered_at((int) $o['id']))) return [];
+    $days = (time() - strtotime($at . ' UTC')) / 86400; $window = (int) setting('return_days');
+    $can = [];
+    foreach (array_keys(RETURN_WHY) as $k) { $limit = in_array($k, ['damaged', 'wrong'], true) ? ($window ?: 7) : $window; if ($limit > 0 && $days <= $limit) $can[] = $k; }
+    return $can;
+}
+
+// A GST percent as typed ("12", "12%", "2.5"), cleaned up, or '' if it isn't one.
+function gst_rate(string $s): string
+{
+    $s = trim(str_replace('%', '', $s));
+    return preg_match('/^\d{1,2}(\.\d{1,2})?$/', $s) && (float) $s <= 40 ? rtrim(rtrim(number_format((float) $s, 2, '.', ''), '0'), '.') : '';
+}
+
+/* ------------------------------------------------------------------ coupons */
+
+// How many baskets used this coupon. Orders placed together count once; cancelled and test orders don't count.
+function coupon_used(string $code): int
+{
+    return (int) qv("SELECT COUNT(DISTINCT CASE basket WHEN '' THEN 'o' || id ELSE basket END) FROM orders WHERE coupon = ? AND status <> 'cancelled' AND test = 0", [$code]);
+}
+// The discount a coupon gives, or the reason it can't be used (in the shop's voice). $lines: [[list price, price paid, qty], ...]
+function coupon_discount(string $code, array $lines, string $phone = ''): int|string
+{
+    $c = q1('SELECT * FROM coupons WHERE code = ? AND active = 1', [$code]);
+    if (!$c || ($c['ends'] !== '' && $c['ends'] < date('Y-m-d'))) return 'Yeh coupon nahi chalega.';
+    $all = 0; $base = 0;
+    foreach ($lines as [$list, $unit, $qty]) { $all += $unit * $qty; if ($c['stack'] || $unit >= $list) $base += $unit * $qty; }
+    if ($all < (int) $c['min_total']) return 'Yeh coupon ' . rs((int) $c['min_total']) . ' ya usse zyada pe chalta hai.';
+    if ((int) $c['uses'] > 0 && coupon_used($c['code']) >= (int) $c['uses']) return 'Yeh coupon khatam ho gaya.';
+    if ($phone !== '' && $c['per_phone'] && qv("SELECT 1 FROM orders WHERE coupon = ? AND phone = ? AND status <> 'cancelled' AND test = 0", [$c['code'], $phone])) return 'Yeh coupon tu pehle hi use kar chuka hai.';
+    if ($base === 0) return 'Bargain wale maal pe coupon nahi lagta. Poore price wale pe lagega.';
+    $off = $c['kind'] === 'flat' ? (int) $c['value'] : intdiv($base * (int) $c['value'], 100);
+    if ((int) $c['max_off'] > 0) $off = min($off, (int) $c['max_off']);
+    return max(0, min($off, $base));
 }
 
 /* ---------------------------------------------------------- sessions, admin */
@@ -223,17 +300,52 @@ function me(): ?array
     if ($u !== false) return $u;
     if (empty($_COOKIE['phk_admin'])) return $u = null;   // ordinary shoppers never get a session
     session();
-    $u = empty($_SESSION['uid']) ? null : q1('SELECT * FROM users WHERE id = ?', [$_SESSION['uid']]);
+    $u = empty($_SESSION['uid']) ? null : q1('SELECT * FROM users WHERE id = ? AND disabled = 0', [$_SESSION['uid']]);
+    // a seller login only works while its seller is active or paused
+    if ($u && $u['role'] === 'seller' && !qv("SELECT 1 FROM sellers WHERE id = ? AND status IN ('active', 'paused')", [(int) $u['seller_id']])) $u = null;
     // changing a password signs that person out everywhere else
     if ($u && !hash_equals($_SESSION['mark'] ?? '', substr(hash('sha256', $u['hash']), 0, 16))) $u = null;
     return $u;
 }
 function sign_in(array $u): void { session(); session_regenerate_id(true); $_SESSION['uid'] = (int) $u['id']; $_SESSION['mark'] = substr(hash('sha256', $u['hash']), 0, 16); }
-function admin(): array
+// The parts of the admin a staff login can be given. The owner has all of them, plus Team and the activity log.
+const AREAS = [
+    'orders'    => ['Orders', 'See orders and customer addresses, move them along, print slips and invoices'],
+    'products'  => ['Products', "Add and edit products, and approve sellers' products"],
+    'stock'     => ['Stock', 'Change stock counts and see their history'],
+    'customers' => ['Customers', 'The customer list, and downloading it'],
+    'money'     => ['Money', 'Sales numbers, reports and refunds'],
+    'sellers'   => ['Sellers', 'Add sellers and record what they are paid'],
+    'marketing' => ['Coupons', 'Coupons and the opening-day list'],
+    'live'      => ['Live', 'Who is on the shop right now'],
+    'settings'  => ['Settings', 'Shop settings and policies'],
+];
+// Sellers get orders, products and stock, but only their own; each page narrows it with seller_of().
+function can(string $area, ?array $u = null): bool
+{
+    $u ??= me();
+    if (!$u) return false;
+    if ($u['role'] === 'owner') return true;
+    if ($u['role'] === 'seller') return in_array($area, ['orders', 'products', 'stock'], true);
+    return in_array($area, json_decode($u['areas'], true) ?: [], true);
+}
+function seller_of(array $u): ?int { return $u['role'] === 'seller' ? (int) $u['seller_id'] : null; }
+function admin(string $area = ''): array
 {
     $u = me() ?? redirect('/admin/login.php');
     if (is_post()) csrf_check();
+    q("UPDATE users SET seen_at = datetime('now') WHERE id = ? AND (seen_at IS NULL OR seen_at < datetime('now', '-60 seconds'))", [$u['id']]);
+    if ($area !== '' && !can($area, $u)) {
+        http_response_code(403);
+        if (function_exists('head')) { head('Not for your login', '', $u); echo '<h1>Not for your login</h1><p class="none">Your login cannot open this page. The owner can change that under Team.</p>'; foot(); }
+        exit;
+    }
     return $u;
+}
+// Writes down who did what, for the activity log.
+function log_act(array $u, string $what, string $link = ''): void
+{
+    q('INSERT INTO activity (user_id, who, what, link, ip) VALUES (?, ?, ?, ?, ?)', [$u['id'], $u['name'], mb_substr($what, 0, 300), $link, ip()]);
 }
 
 /* ------------------------------------------------------------------- photos */

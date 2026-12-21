@@ -1,0 +1,31 @@
+<?php
+/* POST: a check-in from an open shop page, sent every 30 seconds while the page is in view. It feeds Admin > Live.
+   {v: random id kept in the browser, p: which kind of page, s: product, b: things in the bag, bv: their value, n: a new page, h: opened a bargain, r: where they came from}
+   No IP address or name is saved, and the team's own visits are not counted. */
+require __DIR__ . '/../../app/bootstrap.php';
+$in = api_in();
+$v = is_string($in['v'] ?? null) ? $in['v'] : '';
+if (!preg_match('/^[a-z0-9]{16,32}$/', $v)) json_out(['error' => 'Bad request'], 400);
+$ua = (string) ($_SERVER['HTTP_USER_AGENT'] ?? '');
+if (me() || $ua === '' || preg_match('/bot|crawl|spider|slurp|preview|headless|lighthouse/i', $ua)) json_out(['done' => true]);
+
+$page = in_array($in['p'] ?? '', ['home', 'product', 'checkout', 'order', 'policy', 'sell'], true) ? $in['p'] : 'home';
+$slug = $page === 'product' && is_string($in['s'] ?? null) && preg_match('/^[a-z0-9-]{1,60}$/', $in['s']) ? $in['s'] : '';
+$fresh = ($in['n'] ?? false) === true;
+$device = preg_match('/iPad|Tablet/i', $ua) ? 'Tablet' : (preg_match('/Mobi|Android|iPhone/i', $ua) ? 'Phone' : 'Computer');
+// where they came from: a name for the usual places, otherwise the website
+$from = strtolower(clip(is_string($in['r'] ?? null) ? $in['r'] : '', 60));
+$from = preg_replace('/^(www|m|l|lm|web)\./', '', $from);
+foreach (['google' => 'Google', 'instagram' => 'Instagram', 'facebook' => 'Facebook', 'fb' => 'Facebook', 'whatsapp' => 'WhatsApp', 'wa.me' => 'WhatsApp', 'youtube' => 'YouTube', 't.co' => 'X', 'twitter' => 'X', 'x.com' => 'X', 'bing' => 'Bing', 'linkedin' => 'LinkedIn', 'pinterest' => 'Pinterest', 'reddit' => 'Reddit'] as $k => $name)
+    if ($from !== '' && str_contains($from, $k)) { $from = $name; break; }
+if (str_contains($from, 'pagalhaikya')) $from = '';
+
+$day = date('Y-m-d');
+q("INSERT INTO visitors (vid, day, first_at, seen_at, page, product, bag, bag_value, views, haggles, checkout, source, device) VALUES (?, ?, datetime('now'), datetime('now'), ?, ?, ?, ?, ?, ?, ?, ?, ?)
+   ON CONFLICT(vid, day) DO UPDATE SET seen_at = excluded.seen_at, page = excluded.page, product = excluded.product, bag = excluded.bag, bag_value = excluded.bag_value,
+   views = views + excluded.views, haggles = haggles + excluded.haggles, checkout = max(checkout, excluded.checkout), source = CASE source WHEN '' THEN excluded.source ELSE source END",
+    [$v, $day, $page, $slug, max(0, min(99, (int) ($in['b'] ?? 0))), max(0, min(9999999, (int) ($in['bv'] ?? 0))), $fresh ? 1 : 0, ($in['h'] ?? 0) === 1 ? 1 : 0, $page === 'checkout' ? 1 : 0, $from, $device]);
+if ($fresh && $slug !== '' && qv('SELECT 1 FROM products WHERE slug = ?', [$slug])) q('INSERT INTO product_views (day, slug, n) VALUES (?, ?, 1) ON CONFLICT(day, slug) DO UPDATE SET n = n + 1', [$day, $slug]);
+// as the privacy page promises: gone after 120 days
+if (random_int(1, 300) === 1) { $old = date('Y-m-d', strtotime('-120 days')); q('DELETE FROM visitors WHERE day < ?', [$old]); q('DELETE FROM product_views WHERE day < ?', [$old]); }
+json_out(['done' => true]);

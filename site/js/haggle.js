@@ -95,6 +95,7 @@ export const counter = (p, colour) => `
   </div>`
 
 export function openHaggle(p, colour, size) {
+  dispatchEvent(new Event('phk:haggle'))   // counted in Admin > Live
   const d = document.createElement('dialog'), lock = v => document.documentElement.classList.toggle('locked', v)
   d.className = 'counter'; d.setAttribute('aria-label', `Bargain for ${p.name}`)
   d.innerHTML = `<button class="x">Rehne de</button><div class="stage ${p.bg}">${counter(p, colour)}</div>`

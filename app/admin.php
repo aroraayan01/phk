@@ -5,8 +5,19 @@ require __DIR__ . '/bootstrap.php';
 function head(string $title, string $on = '', ?array $u = null): void
 {
     header('X-Frame-Options: DENY'); header('Cache-Control: no-store'); header('Referrer-Policy: same-origin');
-    $new = $u ? (int) qv("SELECT COUNT(*) FROM orders WHERE status = 'new' AND test = 0") : 0;
-    $nav = ['' => 'Today', 'orders' => 'Orders', 'products' => 'Products', 'waiting' => 'Waiting list', 'settings' => 'Settings', 'team' => 'Team'];
+    $nav = []; $new = 0;
+    if ($u) {
+        $sid = seller_of($u);
+        $new = can('orders', $u) ? (int) qv("SELECT COUNT(*) FROM orders WHERE status IN ('new', 'return_asked') AND test = 0" . ($sid ? ' AND seller_id = ?' : ''), $sid ? [$sid] : []) : 0;
+        if ($sid) $nav = ['' => 'Today', 'orders' => 'Orders', 'products' => 'Products', 'inventory' => 'Stock', 'earnings' => 'Payments', 'account' => 'Account'];
+        else {
+            $show = ['' => ['Today', ''], 'orders' => ['Orders', 'orders'], 'products' => ['Products', 'products'], 'inventory' => ['Stock', 'stock'], 'customers' => ['Customers', 'customers'],
+                'sellers' => ['Sellers', 'sellers'], 'coupons' => ['Coupons', 'marketing'], 'live' => ['Live', 'live'], 'reports' => ['Reports', 'money'], 'settings' => ['Settings', 'settings'], 'team' => ['Team', 'team']];
+            // the opening-day list only matters while the shop is shut, or while numbers are still on it
+            if (setting('shop_open') !== '1' || qv('SELECT 1 FROM waiting LIMIT 1')) $show = array_slice($show, 0, 9, true) + ['waiting' => ['Waiting list', 'marketing']] + $show;
+            foreach ($show as $k => [$label, $area]) if ($area === '' || can($area, $u)) $nav[$k] = $label;
+        }
+    }
     echo '<!doctype html><html lang="en-IN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">',
         '<title>', h($title), ' | Pagal Hai Kya admin</title><link rel="icon" href="/img/favicon.svg" type="image/svg+xml">',
         '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>',
@@ -15,8 +26,10 @@ function head(string $title, string $on = '', ?array $u = null): void
     if ($u) {
         echo '<header class="bar"><a class="logo" href="/admin/">pagal hai kya<b>?</b></a><nav>';
         foreach ($nav as $k => $v) echo '<a href="/admin/', $k === '' ? '' : "$k.php", '"', $k === $on ? ' aria-current="page"' : '', '>', $v, $k === 'orders' && $new ? " <i>$new</i>" : '', '</a>';
-        echo '</nav><div class="who"><a href="/" target="_blank" rel="noopener">View shop</a><form method="post" action="/admin/logout.php">', csrf_field(), '<button>Sign out</button></form></div></header>';
-        if (setting('shop_open') !== '1') echo '<p class="strip">The shop is closed. Customers can look and bargain but cannot order. Orders you place now are test orders. <a href="/admin/settings.php">Open the shop</a></p>';
+        echo '</nav><div class="who">', $sid ? '<span>' . h((string) qv('SELECT name FROM sellers WHERE id = ?', [$sid])) . '</span>' : '<a href="/admin/account.php" title="Your account">' . h($u['name']) . '</a>',
+            '<a href="/" target="_blank" rel="noopener">View shop</a><form method="post" action="/admin/logout.php">', csrf_field(), '<button>Sign out</button></form></div></header>';
+        if (setting('shop_open') !== '1') echo '<p class="strip">The shop is closed. Customers can look and bargain but cannot order. Orders you place now are test orders.', can('settings', $u) ? ' <a href="/admin/settings.php">Open the shop</a>' : '', '</p>';
+        if ($sid && qv("SELECT status FROM sellers WHERE id = ?", [$sid]) === 'paused') echo '<p class="strip">Your shop is paused, so your products are not showing. Talk to the Pagal Hai Kya team.</p>';
     }
     echo '<main>';
     foreach ($_SESSION['flash'] ?? [] as [$type, $msg]) echo '<p class="flash ', h($type), '" role="status">', h($msg), '</p>';
@@ -34,8 +47,8 @@ function orders_table(array $rows): void
     echo '<div class="scroll"><table><thead><tr><th>Order</th><th>Customer</th><th>Items</th><th class="n">Total</th><th>Status</th></tr></thead><tbody>';
     foreach ($rows as $o) {
         echo '<tr><td><a class="go" href="/admin/order.php?ref=', h($o['ref']), '">', h($o['ref']), '</a>', $o['test'] ? ' <span class="pill test">Test</span>' : '', '<br><small>', when($o['created_at']), '</small></td>',
-            '<td>', h($o['name']), '<br><small>', h($o['city']), '</small></td><td>', h($o['what']), '</td><td class="n">', rs((int) $o['total']), '</td><td>', pill($o['status']), '</td></tr>';
+            '<td>', h($o['name']), '<br><small>', h($o['city']), '</small></td><td>', h($o['what']), $o['seller'] ? '<br><small>Seller: ' . h($o['seller']) . '</small>' : '', '</td><td class="n">', rs((int) $o['total']), '</td><td>', pill($o['status']), '</td></tr>';
     }
     echo '</tbody></table></div>';
 }
-const ORDER_ROW = "SELECT o.*, (SELECT group_concat(i.name || CASE WHEN i.qty > 1 THEN ' x ' || i.qty ELSE '' END, ', ') FROM order_items i WHERE i.order_id = o.id) what FROM orders o";
+const ORDER_ROW = "SELECT o.*, (SELECT group_concat(i.name || CASE WHEN i.qty > 1 THEN ' x ' || i.qty ELSE '' END, ', ') FROM order_items i WHERE i.order_id = o.id) what, (SELECT name FROM sellers WHERE id = o.seller_id) seller FROM orders o";
