@@ -1,5 +1,5 @@
 <?php
-/* Shows the shop with real photos before our own exist: hides the rendered products and adds 7 sample products
+/* Shows the shop with real photos before our own exist: hides the rendered products and adds 16 sample products, 2 in each category,
    with free Unsplash photos (other makers' bags, so never sell them). Marked as samples, so the admin warns before opening.
      php bin/stock-photos.php        add them
      php bin/stock-photos.php undo   remove them and bring the rendered products back */
@@ -8,6 +8,7 @@ require __DIR__ . '/../app/bootstrap.php';
 
 // file id on images.unsplash.com, category, slug, name, what, price, lowest, colour, hex, says, size, fits, sizes
 const STOCK = [
+    ['photo-1624538000860-24716b9050f2', 'batua', 'seth', 'Seth', 'Bifold wallet', 1499, 1099, 'Tan', '#b8621f', 'Seth ji ka pehla pyaar.', '11 x 9.5 cm', '8 cards, notes', []],
     ['photo-1579014134953-1580d7f123f3', 'batua', 'kaala-dhan', 'Kaala Dhan', 'Bifold wallet', 1699, 1249, 'Black', '#1f1a17', 'Naam pe mat jaa. Sab white hai.', '11 x 9.5 cm', '6 cards, notes', []],
     ['photo-1620786514684-ff35b5aae55e', 'kandha', 'chalta-phirta', 'Chalta Phirta', 'Sling bag', 2999, 2199, 'Black', '#1c1c1c', 'Phone, chaabi, 14 purane bill.', '22 x 15 x 6 cm', 'Phone, wallet, powerbank', []],
     ['photo-1718622795525-2295971921ba', 'kandha', 'chhota-packet', 'Chhota Packet', 'Mini sling', 2499, 1849, 'Brown', '#7a4321', 'Chhota hai, dimaag bada.', '18 x 12 x 6 cm', 'Phone, lipstick, chillar', []],
@@ -15,6 +16,14 @@ const STOCK = [
     ['photo-1760624294469-550753ec203a', 'jhola', 'kitty-party', 'Kitty Party', 'Shoulder tote', 5499, 4199, 'Cognac', '#8a4a22', 'Aunty log poochhengi. Price mat batana.', '32 x 28 x 12 cm', 'Phone, wallet, gossip', []],
     ['photo-1666723043169-22e29545675c', 'peti', 'shaadi-season', 'Shaadi Season', 'Leather belt', 1299, 949, 'Tan', '#b06a2c', 'Ek hole aur? Ho jayega.', '3.5 cm wide', 'Khaane se pehle aur baad', ['30', '32', '34', '36', '38']],
     ['photo-1664286074176-5206ee5dc878', 'peti', 'office-wala', 'Office Wala', 'Leather belt', 1199, 899, 'Dark brown', '#4a2a17', 'Boss ke saamne tight.', '3.5 cm wide', 'Formal pant, Monday mood', ['30', '32', '34', '36', '38']],
+    ['photo-1532033375034-a29004ea9769', 'patti', 'jeb-kharch', 'Jeb Kharch', 'Card holder', 799, 549, 'Tan', '#c07a3e', 'Cash? Woh kya hota hai?', '10.5 x 7.5 cm', '5 cards, ek folded note', []],
+    ['photo-1601592996763-f05c9c80a7f1', 'patti', 'plastic-raja', 'Plastic Raja', 'Card holder', 899, 649, 'Black', '#1d1d1d', 'Cards zyada, paisa kam.', '10.5 x 8 cm', '8 cards', []],
+    ['photo-1603145586448-79766c2bc627', 'safar', 'bhaago-bahar', 'Bhaago Bahar', 'Passport cover', 1199, 849, 'Tan', '#a8582a', 'Visa ka pata nahi. Cover ready hai.', '14.5 x 10 cm', 'Passport, boarding pass, 2 cards', []],
+    ['photo-1686256574268-dc1da140f7e8', 'safar', 'nri-mama', 'NRI Mama', 'Passport cover', 1399, 999, 'Grey', '#4b4f55', 'Har saal aata hai. Gift nahi laata.', '14.5 x 10 cm', 'Passport, tickets, dollar', []],
+    ['photo-1689757875266-66446af145dc', 'daftar', 'meeting-hai', 'Meeting Hai', 'Laptop sleeve', 2499, 1849, 'Tan', '#b06a32', 'Meeting hai. Matlab nap time.', '35 x 25 cm', '13 and 14 inch laptops', []],
+    ['photo-1607582278079-ac14e6fb064c', 'daftar', 'wfh', 'WFH', 'Laptop sleeve', 2299, 1699, 'Brown', '#6e3d22', 'Work from home. Matlab bed se.', '34 x 24 cm', '13 inch laptops', []],
+    ['photo-1533480947378-e2acc9f93ee2', 'chaabi', 'ghar-ki-chaabi', 'Ghar Ki Chaabi', 'Key ring', 449, 299, 'Tan', '#b3682e', 'Main yahin hoon. Tu dhoond raha hai.', '9 x 3 cm', '5 keys, 3 of them mystery keys', []],
+    ['photo-1689757335928-9ae74832fab7', 'chaabi', 'gaadi-wala', 'Gaadi Wala', 'Key holder', 549, 399, 'Cognac', '#9a5226', 'Gaadi EMI pe. Keyring cash pe.', '8 x 4 cm', 'Car key, ghar ki chaabi', []],
 ];
 $slugs = array_column(STOCK, 2);
 $in = implode(',', array_fill(0, count($slugs), '?'));
