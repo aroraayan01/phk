@@ -22,6 +22,9 @@ const settings = x => form('/admin/settings.php', { delivery_fee: '0', free_over
 
 // shop closed, and nobody gets in without signing in
 ok('catalogue has 8 products', (await catalog()).products.length === 8)
+let cats = (await catalog()).categories; ok('8 categories, one product each, made from the old products', cats.length === 8 && cats.every(c => c.count === 1) && cats[0].id === 'batua' && cats[0].what === 'Wallets', JSON.stringify(cats.map(c => [c.id, c.count])))
+ok('each product knows its category', (await catalog()).products.every(z => z.cat === z.id))
+ok('a category page opens', (await call('/category.php?c=kandha', { jar: false })).text.includes('Kandha, sling bags')); ok('an unknown category goes to the shop', (await call('/category.php?c=nope', { jar: false })).to === './#shop')
 ok('closed shop refuses orders', (await order()).code === 403)
 for (const p of ['', 'orders.php', 'orders.php?csv=1', 'order.php?ref=x', 'products.php', 'product.php', 'settings.php', 'team.php', 'inventory.php', 'inventory.php?csv=1', 'customers.php?csv=1', 'sellers.php', 'seller.php?id=1', 'coupons.php', 'live.php', 'reports.php', 'invoice.php?ref=x', 'activity.php', 'account.php', 'earnings.php'])
   ok(`admin/${p} needs sign-in`, (await call('/admin/' + p, { jar: false })).to === '/admin/login.php')
@@ -53,7 +56,7 @@ ok('a plain form from another site is refused', (await call('/api/order.php', { 
 ok('find by number and phone', (await api('track', { ref: a.ref.slice(4).toLowerCase(), phone: '09876543210' })).ref === a.ref); ok('wrong phone finds nothing', (await api('track', { ref: a.ref, phone: '9999999999' })).code === 404)
 
 // stock: save the product with 2 tan left
-const save = (x = {}, files = []) => form('/admin/product.php?id=batua', { name: 'Batua', what: 'Bifold wallet', price: '1499', floor: '1099', bg: 'sky', says: 'Hi "you" <b>', size: '11 cm', fits: '8 cards', sizes: '', eyes: '[0.3,0.3,0.5,0.3,0.06]', active: '1', 'c[0][key]': 'tan', 'c[0][name]': 'Tan', 'c[0][hex]': '#b8621f', 'c[0][stock][_]': '', ...x }, files)
+const save = (x = {}, files = []) => form('/admin/product.php?id=batua', { category: 'batua', name: 'Batua', what: 'Bifold wallet', price: '1499', floor: '1099', bg: 'sky', says: 'Hi "you" <b>', size: '11 cm', fits: '8 cards', sizes: '', eyes: '[0.3,0.3,0.5,0.3,0.06]', active: '1', 'c[0][key]': 'tan', 'c[0][name]': 'Tan', 'c[0][hex]': '#b8621f', 'c[0][stock][_]': '', ...x }, files)
 let r = await save({ 'c[0][stock][_]': '2' }); ok('product saves', r.code === 302, r.text.match(/role="alert">(.*?)<\/div>/)?.[1])
 let p = (await catalog()).products.find(z => z.id === 'batua'); ok('stock reaches the shop', p.stock.tan?.[''] === 2, JSON.stringify(p.stock)); ok('removed colours are gone', p.colours.join() === 'tan')
 ok('cannot buy 3 of 2', (await order({ items: bag({ qty: 3 }) })).fix?.[0].left === 2)
@@ -74,11 +77,21 @@ const evil = await order({ name: '=HYPERLINK("x")', line: '<script>alert(1)</scr
 const csv = (await call('/admin/orders.php?csv=1')).text; ok('Excel download cannot run formulas', csv.includes(`'=HYPERLINK`)); ok('search finds an order', (await call('/admin/orders.php?q=' + a.ref)).text.includes(a.ref))
 
 // new product with photo uploads
-const photo = path.join(here, '../site/img/p/jhola-tan.webp'), base = { name: 'Naya Maal', what: 'Pouch', price: '999', floor: '700', bg: 'mint', says: '', size: '', fits: '', sizes: 'S, M', eyes: '[]', active: '1', 'c[0][key]': '', 'c[0][name]': 'Neela', 'c[0][hex]': '#224488', 'c[0][stock][S]': '1', 'c[0][stock][M]': '' }
+const photo = path.join(here, '../site/img/p/jhola-tan.webp'), base = { category: 'jhola', name: 'Naya Maal', what: 'Pouch', price: '999', floor: '700', bg: 'mint', says: '', size: '', fits: '', sizes: 'S, M', eyes: '[]', active: '1', 'c[0][key]': '', 'c[0][name]': 'Neela', 'c[0][hex]': '#224488', 'c[0][stock][S]': '1', 'c[0][stock][M]': '' }
 ok('lowest price above the price is refused', (await form('/admin/product.php', { ...base, floor: '1200' }, [['photo[0]', photo, 'image/webp']])).text.includes('lowest price must be'))
 ok('a script dressed as a photo is refused', (await form('/admin/product.php', base, [['photo[0]', path.join(here, 'shop.mjs'), 'image/png']])).text.includes('could not be read'))
 r = await form('/admin/product.php', base, [['photo[0]', photo, 'image/webp']]); ok('product with a photo saves', r.to === '/admin/product.php?id=naya-maal', r.text.match(/role="alert">(.*?)<\/div>/)?.[1])
 p = (await catalog()).products.find(z => z.id === 'naya-maal'); ok('it is in the shop', p?.stock.neela.S === 1 && p.stock.neela.M === undefined && p.sizes.join() === 'S,M'); ok('see-through photo stays see-through', p?.flat.length === 0); ok('photo is served', (await call('/' + p.photos.neela, { jar: false })).code === 200)
+ok('a product needs a category', (await form('/admin/product.php', { ...base, category: '' }, [['photo[0]', photo, 'image/webp']])).text.includes('Choose a category'))
+cats = (await catalog()).categories; ok('it joins its category, which now starts at the lower price', cats.find(c => c.id === 'jhola')?.count === 2 && cats.find(c => c.id === 'jhola').from === 999 && (await catalog()).products.find(z => z.id === 'naya-maal')?.cat === 'jhola')
+ok('a category with a real product goes in the sitemap', (await call('/sitemap.php')).text.includes('category.php?c=jhola') && !(await call('/sitemap.php')).text.includes('category.php?c=kandha'))
+const jholaId = (await call('/admin/categories.php')).text.match(/category\.php\?id=jhola".*?name="id" value="(\d+)"/s)?.[1]
+await form('/admin/categories.php', { do: 'toggle', id: jholaId }); ok('hiding a category hides it and its products', !(await catalog()).categories.some(c => c.id === 'jhola') && !(await catalog()).products.some(z => z.cat === 'jhola') && (await call('/category.php?c=jhola', { jar: false })).to === './#shop')
+await form('/admin/categories.php', { do: 'toggle', id: jholaId }); ok('and showing it brings them back', (await catalog()).categories.find(c => c.id === 'jhola')?.count === 2)
+ok('a category with products cannot be deleted', (await form('/admin/category.php?id=jhola', { do: 'delete' }), (await call('/admin/category.php?id=jhola')).code === 200))
+ok('a new category needs a photo', (await form('/admin/category.php', { name: 'Chabi Ring', what: 'Key rings', says: '', bg: 'mint', eyes: '[]', active: '1' })).text.includes('Add a photo'))
+r = await form('/admin/category.php', { name: 'Chabi Ring', what: 'Key rings', says: 'Ghar ki chaabi', bg: 'mint', eyes: '[0.4,0.3,0.6,0.3,0.06]', active: '1' }, [['photo', photo, 'image/webp']]); ok('a new category saves', r.to === '/admin/category.php?id=chabi-ring', r.text.match(/role="alert">(.*?)<\/div>/s)?.[1])
+ok('an empty category stays off the home page', !(await catalog()).categories.some(c => c.id === 'chabi-ring'))
 await form('/admin/products.php', { do: 'toggle', id: (await call('/admin/products.php')).text.match(/Move Naya Maal up/) && [...(await call('/admin/products.php')).text.matchAll(/name="id" value="(\d+)"/g)].at(-1)[1] }); ok('hide works', !(await catalog()).products.some(z => z.id === 'naya-maal'))
 
 // waiting list: only while closed, one row per number, only real products

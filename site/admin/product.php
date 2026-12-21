@@ -7,7 +7,7 @@ if (get('id') !== '' && (!$p || ($sid && (int) $p['seller_id'] !== $sid))) { fla
 $seller = $p && $p['seller_id'] ? q1('SELECT id, name, status FROM sellers WHERE id = ?', [$p['seller_id']]) : null;
 $link = fn($slug) => '/admin/product.php?id=' . rawurlencode($slug);
 // what the team checks before a seller's change goes live
-$look = fn(array $x, array $cs) => hash('sha256', json_encode([$x['name'], $x['what'], (int) $x['price'], (int) $x['floor'], $x['says'], $x['size'], $x['fits'], $x['sizes'], $x['bg'], $x['eyes'], array_map(fn($c) => [$c['name'], $c['hex'], $c['img']], $cs)]));
+$look = fn(array $x, array $cs) => hash('sha256', json_encode([(int) ($x['category_id'] ?? 0), $x['name'], $x['what'], (int) $x['price'], (int) $x['floor'], $x['says'], $x['size'], $x['fits'], $x['sizes'], $x['bg'], $x['eyes'], array_map(fn($c) => [$c['name'], $c['hex'], $c['img']], $cs)]));
 
 if (is_post() && $p && !$sid && in_array(post('do'), ['approve', 'refuse'], true)) {
     $ok = post('do') === 'approve'; $note = clip(post('review_note'), 300);
@@ -20,7 +20,7 @@ if (is_post() && $p && !$sid && in_array(post('do'), ['approve', 'refuse'], true
 $slug = fn(string $s) => trim(preg_replace('/[^a-z0-9]+/', '-', strtolower($s)) ?? '', '-') ?: 'item';
 
 // what the form shows: the saved product, or what was just typed if something was wrong
-$v = $p ?? ['name' => '', 'what' => '', 'price' => '', 'floor' => '', 'bg' => 'sky', 'says' => '', 'size' => '', 'fits' => '', 'eyes' => '[0.4,0.3,0.55,0.3,0.06]', 'sizes' => '[]', 'active' => 1, 'cost' => 0, 'hsn' => '4202', 'gst' => ''];
+$v = $p ?? ['name' => '', 'what' => '', 'price' => '', 'floor' => '', 'bg' => 'sky', 'says' => '', 'size' => '', 'fits' => '', 'eyes' => '[0.4,0.3,0.55,0.3,0.06]', 'sizes' => '[]', 'active' => 1, 'category_id' => qv('SELECT id FROM categories WHERE slug = ?', [get('cat')]) ?: null, 'cost' => 0, 'hsn' => '4202', 'gst' => ''];
 $v['sizes'] = implode(', ', json_decode($v['sizes'], true) ?: []);
 $colours = $p ? q('SELECT * FROM colours WHERE product_id = ? ORDER BY sort, rowid', [$p['id']])->fetchAll() : []; $stock = [];
 $before = $p ? $look($v, $colours) : '';
@@ -38,8 +38,10 @@ if (is_post()) {
     $v['price'] = (int) preg_replace('/\D/', '', post('price')); $v['floor'] = (int) preg_replace('/\D/', '', post('floor')); $v['bg'] = isset(TILES[post('bg')]) ? post('bg') : 'sky'; $v['active'] = (int) (post('active') === '1');
     if (!$sid) $v['cost'] = (int) preg_replace('/\D/', '', post('cost'));
     $v['hsn'] = substr((string) preg_replace('/\D/', '', post('hsn')), 0, 8); $v['gst'] = gst_rate(post('gst'));
+    $v['category_id'] = qv('SELECT id FROM categories WHERE slug = ?', [post('category')]) ?: null;
     $sizes = array_values(array_unique(array_filter(array_map(fn($s) => clip($s, 12), explode(',', post('sizes'))), fn($s) => $s !== ''))); $v['sizes'] = implode(', ', $sizes);
     $e = json_decode(post('eyes'), true); $v['eyes'] = is_array($e) && count($e) === 5 && !array_filter($e, fn($n) => !is_numeric($n) || $n < 0 || $n > 1) ? json_encode(array_map(fn($n) => round((float) $n, 4), $e)) : '[]';
+    if (!$v['category_id']) $errors[] = 'Choose a category for it.';
     if ($v['name'] === '') $errors[] = 'Give the product a name.';
     if ($v['what'] === '') $errors[] = 'Say what it is, like "Bifold wallet".';
     if ($v['price'] < 1) $errors[] = 'Set the price.';
@@ -71,11 +73,11 @@ if (is_post()) {
         if ($sid && (!$p || $look($v, $colours) !== $before || $review === 'refused')) { $review = 'pending'; $note = ''; }
         $v['sizes'] = json_encode($sizes, JSON_UNESCAPED_UNICODE);
         $to = transact(function () use ($p, $v, $sizes, $colours, $slug, $sid, $review, $note, $u) {
-            $vals = [$v['name'], $v['what'], $v['price'], $v['floor'], $v['bg'], $v['says'], $v['size'], $v['fits'], $v['eyes'], $v['sizes'], $v['active'], (int) $v['cost'], $v['hsn'] ?: '4202', $v['gst'], $review, $note];
-            if ($p) { $id = (int) $p['id']; $s = $p['slug']; q('UPDATE products SET name=?, what=?, price=?, floor=?, bg=?, says=?, size=?, fits=?, eyes=?, sizes=?, active=?, cost=?, hsn=?, gst=?, review=?, review_note=?, sample=0 WHERE id=?', [...$vals, $id]); }
+            $vals = [$v['name'], $v['what'], $v['price'], $v['floor'], $v['bg'], $v['says'], $v['size'], $v['fits'], $v['eyes'], $v['sizes'], $v['active'], (int) $v['cost'], $v['hsn'] ?: '4202', $v['gst'], $review, $note, $v['category_id']];
+            if ($p) { $id = (int) $p['id']; $s = $p['slug']; q('UPDATE products SET name=?, what=?, price=?, floor=?, bg=?, says=?, size=?, fits=?, eyes=?, sizes=?, active=?, cost=?, hsn=?, gst=?, review=?, review_note=?, category_id=?, sample=0 WHERE id=?', [...$vals, $id]); }
             else {
                 $s = $base = $slug($v['name']); $n = 2; while (qv('SELECT 1 FROM products WHERE slug = ?', [$s])) $s = $base . '-' . $n++;
-                q('INSERT INTO products (name, what, price, floor, bg, says, size, fits, eyes, sizes, active, cost, hsn, gst, review, review_note, seller_id, slug, sort) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, (SELECT COALESCE(MAX(sort), -1) + 1 FROM products))', [...$vals, $sid, $s]); $id = (int) db()->lastInsertId();
+                q('INSERT INTO products (name, what, price, floor, bg, says, size, fits, eyes, sizes, active, cost, hsn, gst, review, review_note, category_id, seller_id, slug, sort) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, (SELECT COALESCE(MAX(sort), -1) + 1 FROM products))', [...$vals, $sid, $s]); $id = (int) db()->lastInsertId();
             }
             $now = []; foreach (q('SELECT * FROM stock WHERE product_id = ?', [$id])->fetchAll() as $s2) $now[$s2['ckey']][$s2['size']] = $s2;
             q('DELETE FROM colours WHERE product_id = ?', [$id]); q('DELETE FROM stock WHERE product_id = ?', [$id]);
@@ -114,6 +116,7 @@ head($p ? $p['name'] : 'Add a product', 'products', $u); ?>
 <div class="cols">
   <section>
     <div class="card">
+      <label class="f"><span>Category</span><select name="category" required><option value="">Choose</option><?php foreach (q('SELECT slug, id, name, what FROM categories ORDER BY sort, id') as $k): ?><option value="<?= h($k['slug']) ?>" <?= (int) $k['id'] === (int) $v['category_id'] ? 'selected' : '' ?>><?= h($k['name'] . ', ' . $k['what']) ?></option><?php endforeach ?></select><small>The tile it sits under on the home page.<?= $sid ? '' : ' <a href="/admin/categories.php">Manage categories</a>' ?></small></label>
       <div class="pair"><?= field('Name', 'name', $v['name'], 'maxlength="40" required placeholder="Batua"') ?><?= field('What it is', 'what', $v['what'], 'maxlength="60" required placeholder="Bifold wallet"') ?></div>
       <div class="pair"><?= field('Price (₹)', 'price', $v['price'], 'inputmode="numeric" required') ?><?= field('Lowest price (₹)', 'floor', $v['floor'], 'inputmode="numeric" required', 'The wallet never goes below this.') ?></div>
       <?= field('Its line', 'says', $v['says'], 'maxlength="80" placeholder="Khaali bhi accha lagta hoon."', 'What the product says about itself in the shop.') ?>

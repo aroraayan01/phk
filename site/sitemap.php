@@ -3,6 +3,7 @@
 require __DIR__ . '/../app/bootstrap.php';
 $urls = [''];
 foreach (q('SELECT p.slug FROM products p WHERE ' . ON_SALE . ' AND p.sample = 0 ORDER BY p.sort') as $p) $urls[] = 'product.php?p=' . rawurlencode($p['slug']);
+foreach (q('SELECT DISTINCT c.slug FROM categories c JOIN products p ON p.category_id = c.id WHERE c.active = 1 AND p.sample = 0 AND ' . ON_SALE . ' ORDER BY c.sort') as $c) $urls[] = 'category.php?c=' . rawurlencode($c['slug']);
 if (policies_live()) array_push($urls, 'returns.php', 'shipping.php', 'privacy.php', 'terms.php', 'contact.php');
 header('Content-Type: application/xml; charset=utf-8');
 echo '<?xml version="1.0" encoding="UTF-8"?>', "\n", '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';

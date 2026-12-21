@@ -1,11 +1,15 @@
 import { get, PRODUCTS, COLOURS, img, flat, left, colourLeft, firstPick, rs, esc } from './data.js'
 import { openHaggle } from './haggle.js'
 import { mountBag, addToBag } from './bag.js'
-import { chrome, tiles, watch, eyesOn } from './ui.js'
+import { chrome, tile, watch, eyesOn } from './ui.js'
+import { CATS, catOf, inCat, catTile } from './cats.js'
 chrome(); mountBag()
 const p = get(new URLSearchParams(location.search).get('p'))
 if (!p) location.replace('./#shop')
 else {
+  // below the product: more from its category, otherwise other categories
+  const more = () => { const same = inCat(p.cat).filter(x => x.id !== p.id); return same.length ? `<h2 class="more">Isi mein aur</h2><section class="grid" aria-label="More like this">${same.slice(0, 8).map(tile).join('')}</section>`
+    : CATS.length > 1 ? `<h2 class="more">Aur dekh</h2><section class="grid" aria-label="Other categories">${CATS.filter(c => c.id !== p.cat).slice(0, 4).map(catTile).join('')}</section>` : '' }
   const pick = firstPick(p)
   let { colour, size } = pick
   document.title = `${p.name}, ${p.what.toLowerCase()} | Pagal Hai Kya?`
@@ -15,14 +19,14 @@ else {
   document.querySelector('#product').innerHTML = `
 <section class="pdp ${p.bg}">
   <div class="tile open"><div class="pic"><img class="${flat(p, colour)}" src="${img(p.id, colour)}" alt="${esc(p.what)}" width="900" height="1000">${eyesOn(p)}</div></div>
-  <div class="buy"><h1>${esc(p.name)}</h1><p class="lead">${esc(p.what)}</p>${p.by ? `<p class="by">Banane wala: ${esc(p.by)}</p>` : ''}<p class="quote">${esc(p.says)}</p><p class="big">${rs(p.price)}</p>
+  <div class="buy">${catOf(p.cat) ? `<a class="back" href="category.php?c=${esc(p.cat)}">${esc(catOf(p.cat).name)}, ${esc(catOf(p.cat).what.toLowerCase())}</a>` : ''}<h1>${esc(p.name)}</h1><p class="lead">${esc(p.what)}</p>${p.by ? `<p class="by">Banane wala: ${esc(p.by)}</p>` : ''}<p class="quote">${esc(p.says)}</p><p class="big">${rs(p.price)}</p>
     <fieldset><legend>Colour: <span class="cn">${esc(COLOURS[colour][0])}</span></legend>${p.colours.map(swatch).join('')}</fieldset>
     ${p.sizes.length ? `<fieldset><legend>Size</legend>${p.sizes.map(choice).join('')}</fieldset>` : ''}
     <div class="acts"><button class="btn red hag">Bargain kar</button><button class="btn full">Poora ${rs(p.price)} dunga</button></div>
     <dl>${row('Material', 'Pure leather')}${row('Size', p.size)}${row('Fits', p.fits)}${row('Care', 'Sukhe kapde se ponch. Baarish se bacha.')}</dl>
   </div>
 </section>
-<section class="grid" aria-label="More products">${tiles(p.id, 4)}</section>`
+${more()}`
   const $ = s => document.querySelector(s), pic = $('.pdp img'), each = (s, f) => document.querySelectorAll(s).forEach(r => r.addEventListener('change', () => { f(r.value); state() }))
   function state() {
     const gone = left(p, colour, size) < 1

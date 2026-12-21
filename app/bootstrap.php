@@ -30,7 +30,7 @@ function db(): PDO
 }
 
 // To change the database later: raise SCHEMA and add the SQL under the new number.
-const SCHEMA = 3;
+const SCHEMA = 4;
 function migrate(PDO $pdo): void
 {
     if ((int) $pdo->query('PRAGMA user_version')->fetchColumn() >= SCHEMA) return;
@@ -40,6 +40,7 @@ function migrate(PDO $pdo): void
         if ($v < 1) { $pdo->exec((string) file_get_contents(__DIR__ . '/schema.sql')); seed($pdo); }
         if ($v < 2) $pdo->exec("CREATE TABLE waiting (phone TEXT PRIMARY KEY, items TEXT NOT NULL DEFAULT '[]', at TEXT NOT NULL DEFAULT (datetime('now')))");   // people who want to know when the shop opens
         if ($v < 3) $pdo->exec((string) file_get_contents(__DIR__ . '/schema-3.sql'));   // team roles, sellers, stock history, coupons, returns, invoices, visitors
+        if ($v < 4) { $pdo->exec((string) file_get_contents(__DIR__ . '/schema-4.sql')); categories_from_products($pdo); }
         $pdo->exec('PRAGMA user_version = ' . SCHEMA);
         $pdo->exec('COMMIT');
     } catch (Throwable $e) { $pdo->exec('ROLLBACK'); throw $e; }
@@ -54,6 +55,20 @@ function seed(PDO $pdo): void
         $p->execute([$x['id'], $x['name'], $x['what'], $x['price'], $x['floor'], $x['bg'], $x['says'], $x['size'], $x['fits'], json_encode($x['eyes']), json_encode($x['sizes'] ?? []), $i]);
         $id = (int) $pdo->lastInsertId();
         foreach ($x['colours'] as $n => $key) $c->execute([$id, $key, $seed['colours'][$key][0], $seed['colours'][$key][1], "img/p/{$x['id']}-$key.webp", $n]);
+    }
+}
+
+// Version 4: every product that existed becomes a category of its own, with the same picture, eyes and line,
+// so the home page looks the same and the team can then add more products to each.
+function categories_from_products(PDO $pdo): void
+{
+    $plural = ['batua' => 'Wallets', 'kandha' => 'Sling bags', 'patti' => 'Card holders', 'jhola' => 'Tote bags', 'peti' => 'Belts', 'safar' => 'Passport covers', 'daftar' => 'Laptop sleeves', 'chaabi' => 'Key rings'];
+    $add = $pdo->prepare('INSERT INTO categories (slug, name, what, says, bg, img, flat, eyes, sort) VALUES (?,?,?,?,?,?,?,?,?)');
+    $put = $pdo->prepare('UPDATE products SET category_id = ? WHERE id = ?');
+    $n = 0;
+    foreach ($pdo->query('SELECT p.*, (SELECT img FROM colours c WHERE c.product_id = p.id ORDER BY sort LIMIT 1) img, (SELECT flat FROM colours c WHERE c.product_id = p.id ORDER BY sort LIMIT 1) flat FROM products p ORDER BY p.sort, p.id')->fetchAll() as $p) {
+        $add->execute([$p['slug'], $p['name'], $plural[$p['slug']] ?? $p['what'], $p['says'], $p['bg'], $p['img'] ?? '', (int) ($p['flat'] ?? 0), $p['eyes'], $n++]);
+        $put->execute([(int) $pdo->lastInsertId(), $p['id']]);
     }
 }
 
@@ -176,7 +191,8 @@ const STATES = ['Andaman and Nicobar Islands', 'Andhra Pradesh', 'Arunachal Prad
     'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Puducherry', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal'];
 
 // What makes a product (as p) visible and buyable: switched on, approved, and its seller (if any) is active.
-const ON_SALE = "p.active = 1 AND p.review = '' AND (p.seller_id IS NULL OR p.seller_id IN (SELECT id FROM sellers WHERE status = 'active'))";
+const ON_SALE = "p.active = 1 AND p.review = '' AND (p.seller_id IS NULL OR p.seller_id IN (SELECT id FROM sellers WHERE status = 'active'))
+    AND (p.category_id IS NULL OR p.category_id IN (SELECT id FROM categories WHERE active = 1))";
 
 /* -------------------------------------------------------------------- stock */
 

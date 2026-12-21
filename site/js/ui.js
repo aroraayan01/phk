@@ -23,7 +23,7 @@ export function watch() {
   }
   document.addEventListener('click', e => { const b = e.target.closest('[data-haggle]'); if (b) { const p = get(b.dataset.haggle), f = firstPick(p); openHaggle(p, f.colour, f.size) } })
 }
-const tile = p => {
+export const tile = p => {
   const { colour, sold } = firstPick(p)
   return `<article class="tile ${p.bg}"><a href="product.php?p=${p.id}" aria-label="${esc(p.name)}, ${esc(p.what)}"><div class="pic"><img class="${flat(p, colour)}" src="${img(p.id, colour)}" alt="${esc(p.what)} in ${esc(COLOURS[colour][0].toLowerCase())}" width="900" height="1000" loading="lazy">${eyesOn(p)}</div></a>
   <p class="says" aria-hidden="true">${esc(p.says)}</p>

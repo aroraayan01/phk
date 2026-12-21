@@ -283,3 +283,8 @@ img.flat{mix-blend-mode:multiply}
 .paper textarea{display:block;width:100%;margin-top:4px;padding:10px 16px;font:inherit;font-size:18px;font-weight:600;border:2px solid var(--ink);border-radius:14px;resize:vertical}
 .by{font-weight:600;margin-top:-6px}
 .trap{position:absolute;left:-9999px;width:1px;height:1px;overflow:hidden}
+/* categories */
+.back{display:inline-block;font-weight:700;text-decoration:underline;text-underline-offset:3px;margin-bottom:12px}
+.back::before{content:"\2190  "}
+.more{font-size:clamp(34px,5vw,80px);font-weight:800;letter-spacing:-.04em;line-height:.9;padding:clamp(40px,6vw,90px) var(--pad) 24px;font-stretch:112%}
+.cat .info .btn{text-decoration:none}
