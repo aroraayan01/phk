@@ -14,7 +14,7 @@ main>h2{margin-top:30px}
 img.flat{mix-blend-mode:multiply}
 
 .bar{display:flex;align-items:center;gap:8px 28px;flex-wrap:wrap;background:var(--sky);padding:12px 20px}
-.logo{font-size:22px;font-weight:800;letter-spacing:-.03em;text-decoration:none;font-stretch:108%}.logo b{color:var(--red)}
+.logo{font-size:22px;font-weight:800;letter-spacing:-.03em;text-decoration:none;font-stretch:108%}.logo b{color:var(--red)}.logo{display:flex;align-items:center;gap:10px;color:inherit}.logo img{height:40px;width:auto;margin:-6px 0 -8px}.gate .mark{display:block;width:150px;height:auto;margin:0 auto 6px}
 .bar nav{display:flex;flex-wrap:wrap;gap:2px;flex:1}
 .bar nav a{padding:7px 12px 5px;border-radius:99px;text-decoration:none;font-weight:700;white-space:nowrap}
 .bar nav a:hover{background:#ffffff80}.bar nav [aria-current]{background:var(--ink);color:#fff}

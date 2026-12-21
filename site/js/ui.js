@@ -30,9 +30,8 @@ const tile = p => {
 }
 export const tiles = (skip, n = 99) => PRODUCTS.filter(p => p.id !== skip).slice(0, n).map(tile).join('')
 
-const Q = '<svg viewBox="0 0 120 150" aria-hidden="true"><path d="M30 40A30 30 0 1 1 72 66Q60 73 60 92" fill="none" stroke="currentColor" stroke-width="23"/><circle cx="60" cy="122" r="14.5" fill="currentColor"/></svg>'
 export function chrome() {
   live()
-  document.querySelector('#top').innerHTML = `<a class="logo" href="./" aria-label="Pagal hai kya, home">pagal hai kya${Q}</a><nav><a href="./#shop">Dukaan</a><a href="./#niyam">Niyam</a><button class="open-bag">Thaila <b class="bag-n">0</b></button></nav>`
+  document.querySelector('#top').innerHTML = `<a class="logo" href="./" aria-label="Pagal hai kya, home"><img src="img/brand/phk-logo.svg" alt="" width="559" height="377"><span>pagal hai kya?</span></a><nav><a href="./#shop">Dukaan</a><a href="./#niyam">Niyam</a><button class="open-bag">Thaila <b class="bag-n">0</b></button></nav>`
   document.querySelector('#foot').innerHTML = `<div class="peek"><span class="eye"><u></u></span><span class="eye"><u></u></span></div><p class="deva" lang="hi">पागल है क्या?</p><div class="small"><a href="./#shop">Dukaan</a><a href="./#niyam">Niyam</a><a href="order.html">Mera order kahan hai?</a>${SHOP.sell ? '<a href="sell.php">Yahan bech</a>' : ''}${SHOP.policies ? '<a href="returns.php">Returns</a><a href="shipping.php">Shipping</a><a href="privacy.php">Privacy</a><a href="terms.php">Terms</a><a href="contact.php">Contact</a>' : ''}<span>pagalhaikya.com</span></div>`
 }

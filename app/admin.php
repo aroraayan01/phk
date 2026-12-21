@@ -19,12 +19,12 @@ function head(string $title, string $on = '', ?array $u = null): void
         }
     }
     echo '<!doctype html><html lang="en-IN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex,nofollow">',
-        '<title>', h($title), ' | Pagal Hai Kya admin</title><link rel="icon" href="/img/favicon.svg" type="image/svg+xml">',
+        '<title>', h($title), ' | Pagal Hai Kya admin</title><link rel="icon" href="/img/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="/img/brand/apple-touch-icon.png">',
         '<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>',
         '<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,100..800&display=swap">',
         '<link rel="stylesheet" href="/css/admin.css"></head><body class="', $u ? 'in' : 'out', '">';
     if ($u) {
-        echo '<header class="bar"><a class="logo" href="/admin/">pagal hai kya<b>?</b></a><nav>';
+        echo '<header class="bar"><a class="logo" href="/admin/"><img src="/img/brand/phk-logo.svg" alt="" width="559" height="377">pagal hai kya<b>?</b></a><nav>';
         foreach ($nav as $k => $v) echo '<a href="/admin/', $k === '' ? '' : "$k.php", '"', $k === $on ? ' aria-current="page"' : '', '>', $v, $k === 'orders' && $new ? " <i>$new</i>" : '', '</a>';
         echo '</nav><div class="who">', $sid ? '<span>' . h((string) qv('SELECT name FROM sellers WHERE id = ?', [$sid])) . '</span>' : '<a href="/admin/account.php" title="Your account">' . h($u['name']) . '</a>',
             '<a href="/" target="_blank" rel="noopener">View shop</a><form method="post" action="/admin/logout.php">', csrf_field(), '<button>Sign out</button></form></div></header>';

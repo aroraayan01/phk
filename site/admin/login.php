@@ -18,6 +18,7 @@ if (is_post()) {
 }
 csrf(); head('Sign in'); ?>
 <form method="post" class="card gate">
+  <img class="mark" src="/img/brand/phk-logo.svg" alt="" width="559" height="377">
   <h1>Shop admin</h1>
   <?= csrf_field() ?>
   <?= $solo ? '' : field('Email', 'email', $email, 'type="email" autocomplete="username" required autofocus') ?>

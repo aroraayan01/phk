@@ -25,7 +25,7 @@ $sell = !$p['sample'] && setting('shop_open') === '1';
 <?php if ($sell): ?><script type="application/ld+json"><?= json_encode(['@context' => 'https://schema.org', '@type' => 'Product', 'name' => $p['name'], 'description' => $p['what'] . '. ' . $p['fits'], 'image' => 'https://pagalhaikya.com/' . $img, 'sku' => $p['slug'], 'brand' => ['@type' => 'Brand', 'name' => 'Pagal Hai Kya'],
     'offers' => ['@type' => 'Offer', 'url' => $url, 'priceCurrency' => 'INR', 'price' => (int) $p['price'], 'availability' => 'https://schema.org/' . (any_stock((int) $p['id']) ? 'InStock' : 'OutOfStock')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?></script><?php endif ?>
 
-<link rel="icon" href="img/favicon.svg" type="image/svg+xml">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="img/brand/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,100..800&family=Anek+Devanagari:wght@800&display=swap">
 <link rel="stylesheet" href="css/style.css">

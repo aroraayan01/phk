@@ -22,8 +22,8 @@ ol,ul{list-style:none;padding:0}
 /* header */
 #top{position:absolute;inset:0 0 auto;z-index:5;display:flex;justify-content:space-between;align-items:center;padding:14px var(--pad)}
 .logo{font-weight:800;font-size:27px;letter-spacing:-.03em;font-stretch:108%;display:flex;align-items:center;line-height:1;white-space:nowrap}
-.logo svg{height:30px;margin:-6px 0 0 1px;color:var(--red);transform-origin:50% 90%;transition:rotate .3s cubic-bezier(.3,2.4,.5,1)}
-.logo:hover svg{rotate:18deg}
+.logo{gap:12px;text-decoration:none}.logo img{height:54px;width:auto;margin:-4px 0 -10px;transform-origin:50% 70%;transition:rotate .3s cubic-bezier(.3,2.4,.5,1)}
+.logo:hover img{rotate:-8deg}.logo span{font-size:.78em}
 nav{display:flex;align-items:center;gap:clamp(12px,2vw,28px);font-weight:600}
 nav a:hover{text-decoration:underline;text-underline-offset:4px;text-decoration-thickness:2px}
 .open-bag{background:var(--ink);color:#fff;border-radius:99px;padding:8px 9px 8px 18px;font-weight:700;display:flex;gap:9px;align-items:center}
@@ -173,7 +173,7 @@ legend{font-weight:600;margin-bottom:6px}
 }
 @media(max-width:640px){
   body{font-size:16px}
-  .logo{font-size:22px}.logo svg{height:25px}
+  .logo img{height:46px}.logo span{display:none}
   #top nav a{display:none}
   .stage{grid-template-rows:70px minmax(0,30fr) minmax(0,50fr) auto;min-height:560px}
   .stage canvas{height:auto;width:122vw;bottom:calc(var(--bar) - 5vw)}
