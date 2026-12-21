@@ -255,6 +255,12 @@ img.flat{mix-blend-mode:multiply}
   .paper>*{margin-inline:auto}
 }
 .tile:has(.flat):hover .pic{translate:none}
+/* real photos with their own background: a printed photo laid on the coloured tile, never tinted */
+img.photo{object-fit:cover;border-radius:8px}
+.pic img.photo{display:block;width:calc(100% - 44px);margin:22px 22px 52px;border:7px solid #fff;border-radius:6px;box-shadow:0 14px 30px -12px #2a0a1473,0 2px 4px #2a0a1426;rotate:-1.4deg;transition:rotate .35s cubic-bezier(.3,1.8,.5,1)}
+.grid>:nth-child(even) .pic img.photo{rotate:1.2deg}
+.tile:hover .pic img.photo,.pdp .pic img.photo{rotate:0deg}
+.tile:has(img.photo) .says{z-index:1;width:fit-content;max-width:calc(100% - 40px);background:#fff;padding:.32em .5em .26em;border-radius:12px;box-shadow:0 6px 16px -6px #2a0a1466}
 
 /* policy pages */
 .agree{font-size:15px;margin-top:12px}.agree a,.policy a{text-decoration:underline;text-underline-offset:3px}

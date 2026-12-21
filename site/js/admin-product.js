@@ -17,7 +17,7 @@ function stockBoxes(row, have) {
 }
 function add(c = { ckey: '', name: '', hex: '#b8621f', img: '', flat: 0, stock: {} }) {
   const i = n++, row = el('div', { className: 'colour' }); row.dataset.i = i; row.was = c.was || c.stock
-  const pic = el('img', { alt: '', src: c.img ? '/' + c.img : '', className: c.flat ? 'flat' : '' }), file = el('input', { type: 'file', name: `photo[${i}]`, accept: 'image/jpeg,image/png,image/webp' })
+  const pic = el('img', { alt: '', src: c.img ? '/' + c.img : '', className: c.flat == 1 ? 'flat' : '' }), file = el('input', { type: 'file', name: `photo[${i}]`, accept: 'image/jpeg,image/png,image/webp' })
   const keep = (k, v) => el('input', { type: 'hidden', name: `c[${i}][${k}]`, value: v })
   row.append(
     el('label', { className: 'drop' }, pic, el('span', { textContent: c.img ? 'Change photo' : 'Add photo' }), file),

@@ -3,7 +3,8 @@ const shop = await fetch('api/catalog.php').then(r => (r.ok ? r.json() : Promise
 export const SHOP = shop, PRODUCTS = shop.products, COLOURS = shop.colours
 export const get = id => PRODUCTS.find(p => p.id === id)
 export const img = (id, colour) => get(id).photos[colour]
-export const flat = (p, colour) => (p.flat.includes(colour) ? 'flat' : '')
+// the class a photo gets: 'photo' (a real photo, shown as a card), 'flat' (white background, blended in) or none (a cut-out)
+export const flat = (p, colour) => (p.photo?.includes(colour) ? 'photo' : p.flat.includes(colour) ? 'flat' : '')
 export const rs = n => '₹' + Math.round(n).toLocaleString('en-IN')
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
 // how many can be bought of one colour and size (9 at most in one order)

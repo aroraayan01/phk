@@ -367,7 +367,9 @@ function log_act(array $u, string $what, string $link = ''): void
 /* ------------------------------------------------------------------- photos */
 
 // Re-draws an uploaded photo (which strips anything hidden in it) onto the 900 x 1000 shape the shop uses.
-// Returns [path, flat]. flat = the photo has a solid background, so the shop blends it into the coloured tile.
+// Returns [path, kind]. kind 0: the background was already removed (a cut-out or render), kept whole.
+// 1: a plain white background, kept whole; the shop blends the white into the coloured tile.
+// 2: a real photo with its own background; cropped to fill the shape and shown as a photo, never tinted.
 function save_photo(string $tmp, int $size): array
 {
     if ($size > 12 * 1024 * 1024) throw new RuntimeException('That photo is over 12 MB. Use a smaller one.');
@@ -381,15 +383,22 @@ function save_photo(string $tmp, int $size): array
     if (!imageistruecolor($im)) imagepalettetotruecolor($im);
     $w = imagesx($im); $ht = imagesy($im);
     if ($w < 300 || $ht < 300) throw new RuntimeException('That photo is too small. Use at least 300 x 300 pixels.');
-    $flat = true;   // see-through corners mean the background was already removed
-    foreach ([[0, 0], [$w - 1, 0], [0, $ht - 1], [$w - 1, $ht - 1]] as [$x, $y]) if (((imagecolorat($im, $x, $y) >> 24) & 127) > 60) $flat = false;
+    $kind = 1; $white = true;   // see-through corners mean the background was already removed
+    $s = max(4, intdiv(min($w, $ht), 40));   // look at a small square in each corner, not one pixel
+    foreach ([[0, 0], [$w - $s, 0], [0, $ht - $s], [$w - $s, $ht - $s]] as [$x0, $y0])
+        for ($y = $y0; $y < $y0 + $s; $y += 2) for ($x = $x0; $x < $x0 + $s; $x += 2) {
+            $c = imagecolorat($im, $x, $y);
+            if ((($c >> 24) & 127) > 60) $kind = 0;
+            elseif (min(($c >> 16) & 255, ($c >> 8) & 255, $c & 255) < 238) $white = false;
+        }
+    if ($kind && !$white) $kind = 2;
     $out = imagecreatetruecolor(900, 1000); imagealphablending($out, false);
-    imagefill($out, 0, 0, $flat ? imagecolorallocate($out, 255, 255, 255) : imagecolorallocatealpha($out, 255, 255, 255, 127));
-    $k = min(900 / $w, 1000 / $ht); $nw = (int) round($w * $k); $nh = (int) round($ht * $k);
+    imagefill($out, 0, 0, $kind ? imagecolorallocate($out, 255, 255, 255) : imagecolorallocatealpha($out, 255, 255, 255, 127));
+    $k = ($kind === 2 ? 'max' : 'min')(900 / $w, 1000 / $ht); $nw = (int) round($w * $k); $nh = (int) round($ht * $k);
     imagecopyresampled($out, $im, intdiv(900 - $nw, 2), intdiv(1000 - $nh, 2), 0, 0, $nw, $nh, $w, $ht);
     imagesavealpha($out, true);
     $dir = ROOT . '/site/uploads'; if (!is_dir($dir)) mkdir($dir, 0755, true);
     $name = bin2hex(random_bytes(10)) . '.webp';
     if (!imagewebp($out, "$dir/$name", 86)) throw new RuntimeException('The photo could not be saved.');
-    return ["uploads/$name", $flat];
+    return ["uploads/$name", $kind];
 }

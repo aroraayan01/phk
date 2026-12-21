@@ -56,7 +56,7 @@ head($c ? $c['name'] : 'Add a category', 'products', $u); ?>
   </section>
   <aside>
     <div class="card"><h2>Googly eyes</h2>
-      <div class="stage <?= h($v['bg']) ?>" id="stage"><img alt="" class="<?= $v['flat'] ? 'flat' : '' ?>" <?= $v['img'] ? 'src="/' . h($v['img']) . '"' : 'hidden' ?>><span class="eye" tabindex="0" role="slider" aria-label="Left eye"><u></u></span><span class="eye" tabindex="0" role="slider" aria-label="Right eye"><u></u></span></div>
+      <div class="stage <?= h($v['bg']) ?>" id="stage"><img alt="" class="<?= $v['flat'] == 1 ? 'flat' : '' ?>" <?= $v['img'] ? 'src="/' . h($v['img']) . '"' : 'hidden' ?>><span class="eye" tabindex="0" role="slider" aria-label="Left eye"><u></u></span><span class="eye" tabindex="0" role="slider" aria-label="Right eye"><u></u></span></div>
       <p><small>Drag the eyes to where they look funniest. Arrow keys work too.</small></p>
       <label class="f"><span>Eye size</span><input type="range" id="eyesize" min="3" max="12" step="0.2"></label>
       <label class="check"><input type="checkbox" id="noeyes"> No eyes on this one</label><input type="hidden" name="eyes" value="<?= h($v['eyes']) ?>"></div>

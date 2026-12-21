@@ -16,13 +16,13 @@ foreach (q('SELECT p.*, (SELECT name FROM sellers WHERE id = p.seller_id) seller
     if ($cat !== '') $in[$cat][] = (int) $p['price'];
     $out[] = ['id' => $p['slug'], 'name' => $p['name'], 'what' => $p['what'], 'price' => (int) $p['price'], 'floor' => (int) $p['floor'], 'bg' => $p['bg'], 'says' => $p['says'],
         'size' => $p['size'], 'fits' => $p['fits'], 'eyes' => json_decode($p['eyes']), 'sizes' => json_decode($p['sizes']), 'colours' => array_column($cs, 'ckey'),
-        'photos' => array_column($cs, 'img', 'ckey'), 'flat' => array_column(array_filter($cs, fn($c) => $c['flat']), 'ckey'), 'stock' => (object) array_map(fn($x) => (object) $x, $stock[$p['id']] ?? []),
+        'photos' => array_column($cs, 'img', 'ckey'), 'flat' => array_column(array_filter($cs, fn($c) => $c['flat'] == 1), 'ckey'), 'photo' => array_column(array_filter($cs, fn($c) => $c['flat'] == 2), 'ckey'), 'stock' => (object) array_map(fn($x) => (object) $x, $stock[$p['id']] ?? []),
         'by' => $p['seller'] ?? '', 'cat' => $cat];
 }
 // a category shows only while something in it is on sale
 $categories = [];
 foreach ($cats as $c) if (!empty($in[$c['slug']]) && $c['img'] !== '')
-    $categories[] = ['id' => $c['slug'], 'name' => $c['name'], 'what' => $c['what'], 'says' => $c['says'], 'bg' => $c['bg'], 'img' => $c['img'], 'flat' => (bool) $c['flat'], 'eyes' => json_decode($c['eyes']),
+    $categories[] = ['id' => $c['slug'], 'name' => $c['name'], 'what' => $c['what'], 'says' => $c['says'], 'bg' => $c['bg'], 'img' => $c['img'], 'flat' => $c['flat'] == 1, 'photo' => $c['flat'] == 2, 'eyes' => json_decode($c['eyes']),
         'count' => count($in[$c['slug']]), 'from' => min($in[$c['slug']])];
 json_out(['categories' => $categories, 'products' => $out, 'colours' => (object) $names, 'states' => STATES, 'open' => setting('shop_open') === '1', 'admin' => me() !== null, 'policies' => policies_live(), 'waiting' => setting('shop_open') !== '1' && setting('waiting_list') === '1',
     'fee' => (int) setting('delivery_fee'), 'freeOver' => (int) setting('free_over'), 'sell' => setting('sellers_open') === '1',
