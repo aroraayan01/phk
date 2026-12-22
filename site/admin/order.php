@@ -45,6 +45,7 @@ head($o['ref'], 'orders', $u); ?>
 <div class="top noprint"><h1><?= h($o['ref']) ?> <?= pill($o['status']) ?><?= $o['test'] ? ' <span class="pill test">Test</span>' : '' ?></h1>
   <div class="row"><?php if (in_array($o['status'], ['confirmed', 'shipped', 'delivered', 'return_asked', 'returned'], true) || $o['test']): ?><a class="btn" href="/admin/invoice.php?ref=<?= h($o['ref']) ?>" target="_blank" rel="noopener">Invoice</a><?php endif ?><button class="btn" onclick="print()">Print packing slip</button></div></div>
 <p class="noprint"><?= when($o['created_at']) ?><?= $seller ? ' · Ships from <b>' . h($seller['name']) . '</b>' . (!$sid ? ' (<a href="/admin/seller.php?id=' . $seller['id'] . '">seller</a>)' : '') : '' ?></p>
+<?php if (!$sid && $o['ip'] !== ''): ?><p class="noprint"><small>Ordered from IP address <span class="ip"><?= h($o['ip']) ?></span></small></p><?php endif ?>
 <?php if ($others): ?><p class="flash noprint">Placed together with <?= implode(', ', array_map(fn($x) => '<a href="/admin/order.php?ref=' . h($x['ref']) . '">' . h($x['ref']) . '</a>', $others)) ?>. Each parcel is its own order.</p><?php endif ?>
 <?php if ($o['status'] === 'return_asked' || $o['return_reason'] !== ''): ?><div class="flash warn noprint">Return reason: <b><?= h(RETURN_WHY[$o['return_reason']] ?? $o['return_reason']) ?></b><?= $o['refund_to'] !== '' ? '<br>Refund to UPI: <b>' . h($o['refund_to']) . '</b>' : '' ?></div><?php endif ?>
 <div class="cols">

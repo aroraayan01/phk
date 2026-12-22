@@ -26,7 +26,7 @@ let cats = (await catalog()).categories; ok('8 categories, one product each, mad
 ok('each product knows its category', (await catalog()).products.every(z => z.cat === z.id))
 ok('a category page opens', (await call('/category.php?c=kandha', { jar: false })).text.includes('Kandha, sling bags')); ok('an unknown category goes to the shop', (await call('/category.php?c=nope', { jar: false })).to === './#shop')
 ok('closed shop refuses orders', (await order()).code === 403)
-for (const p of ['', 'orders.php', 'orders.php?csv=1', 'order.php?ref=x', 'products.php', 'product.php', 'settings.php', 'team.php', 'inventory.php', 'inventory.php?csv=1', 'customers.php?csv=1', 'sellers.php', 'seller.php?id=1', 'coupons.php', 'live.php', 'reports.php', 'invoice.php?ref=x', 'activity.php', 'account.php', 'earnings.php'])
+for (const p of ['', 'orders.php', 'orders.php?csv=1', 'order.php?ref=x', 'products.php', 'product.php', 'settings.php', 'team.php', 'inventory.php', 'inventory.php?csv=1', 'customers.php?csv=1', 'sellers.php', 'seller.php?id=1', 'coupons.php', 'live.php', 'visitors.php', 'reports.php', 'invoice.php?ref=x', 'activity.php', 'account.php', 'earnings.php'])
   ok(`admin/${p} needs sign-in`, (await call('/admin/' + p, { jar: false })).to === '/admin/login.php')
 ok('wrong password refused', (await form('/admin/login.php', { email: EMAIL, password: 'nope' })).text.includes('password is not right'))
 const before = jar; ok('one login: no email box', !(await call('/admin/login.php')).text.includes('name="email"')); ok('one login: the password is enough', (await form('/admin/login.php', { password: PASS })).to === '/admin/')
@@ -133,7 +133,7 @@ const as = async (who, f) => { const keep = jar; jar = who; try { return await f
 const staff = await signIn('two@example.com', 'another-pass-1'); ok('staff can sign in', !!staff)
 await as(staff, async () => {
   ok('staff opens orders', (await call('/admin/orders.php')).code === 200)
-  for (const p of ['products.php', 'product.php?id=batua', 'settings.php', 'team.php', 'customers.php', 'reports.php', 'live.php', 'sellers.php', 'coupons.php', 'inventory.php', 'activity.php']) ok(`staff without access: ${p} refused`, (await call('/admin/' + p)).code === 403)
+  for (const p of ['products.php', 'product.php?id=batua', 'settings.php', 'team.php', 'customers.php', 'reports.php', 'live.php', 'visitors.php', 'sellers.php', 'coupons.php', 'inventory.php', 'activity.php']) ok(`staff without access: ${p} refused`, (await call('/admin/' + p)).code === 403)
   ok('staff menu only shows their parts', !(await call('/admin/')).text.includes('href="/admin/settings.php"') && (await call('/admin/')).text.includes('href="/admin/orders.php"'))
   ok('staff cannot change settings by posting', (await form('/admin/settings.php', { csrf: await csrf('/admin/orders.php'), shop_open: '0' })).code === 403 && (await catalog()).open === true)
   ok('staff without money see no sales total', !(await call('/admin/')).text.includes('sold this month'))
@@ -192,7 +192,7 @@ const sel = await signIn('seller@example.com', 'seller-pass-1'); ok('seller sign
 const sbase = { ...base, name: 'Chamda Batua', what: 'Wallet', price: '1200', floor: '900', sizes: '', 'c[0][name]': 'Kala', 'c[0][hex]': '#111111', 'c[0][stock][_]': '5' }
 let sslug
 await as(sel, async () => {
-  for (const p of ['settings.php', 'team.php', 'customers.php', 'reports.php', 'live.php', 'sellers.php', 'coupons.php', 'activity.php', 'waiting.php']) ok(`seller cannot open ${p}`, (await call('/admin/' + p)).code === 403)
+  for (const p of ['settings.php', 'team.php', 'customers.php', 'reports.php', 'live.php', 'visitors.php', 'sellers.php', 'coupons.php', 'activity.php', 'waiting.php']) ok(`seller cannot open ${p}`, (await call('/admin/' + p)).code === 403)
   ok('seller does not see the shop\'s orders', !(await call('/admin/orders.php')).text.includes(a.ref)); ok('nor open one', (await call(page)).to === '/admin/orders.php')
   ok('nor edit the shop\'s products', (await call('/admin/product.php?id=batua')).to === '/admin/products.php')
   const bid = (await call('/admin/products.php')).text.match(/name="id" value="(\d+)"/); ok('seller\'s product list is empty', !bid)
@@ -274,6 +274,34 @@ const cu = (await call('/admin/customers.php?q=9811000001')).text; ok('customer 
 ok('customer list downloads', (await call('/admin/customers.php?csv=1')).text.includes('+91 9811000001'))
 const rp = (await call('/admin/reports.php?range=fy')).text; ok('reports show sales and bargaining', rp.includes('Given away in bargaining') && rp.includes('PAGAL10') && rp.includes('Chamda Works'))
 ok('report downloads', (await call('/admin/reports.php?range=fy&csv=products')).text.includes('Batua'))
+// IP addresses of visitors
+const vis = p => call('/admin/visitors.php' + p).then(z => z.text)
+ok('live page shows IP addresses', lv.includes('127.0.0.1')); ok('visitors page lists who came today', /1<\/b>visit</.test(await vis('')) && (await vis('')).includes('127.0.0.1') && (await vis('')).includes('reached checkout'))
+ok('visitor filters', /1<\/b>visit</.test(await vis('?ip=127.0&did=checkout&source=Instagram')) && (await vis('?ip=10.1')).includes('No visitors match') && (await vis('?range=yesterday')).includes('No visitors match') && (await vis('?did=left')).includes('No visitors match'))
+ok('a % in the IP search is only a %', (await vis('?ip=%25')).includes('No visitors match'))
+ok('order page shows the IP address to the shop', (await call(`/admin/order.php?ref=${a.ref}`)).text.includes('Ordered from IP address'))
+
+// sales filters: the parts must add up to the whole
+const rep = x => call('/admin/reports.php?' + x).then(z => z.text), money = s => +s.replace(/[^\d-]/g, ''), sales = html => money(html.match(/<div class="nums">\s*<span><b>(.*?)<\/b>/s)[1]), opts = (html, name) => [...html.match(new RegExp(`<select name="${name}">(.*?)</select>`, 's'))[1].matchAll(/value="([^"]+)"/g)].map(z => z[1])
+const td = await rep('range=today'), all = sales(td), sumOf = async (name, list) => (await Promise.all(list.map(v => rep(`range=today&${name}=${encodeURIComponent(v)}`)))).reduce((n, h) => n + sales(h), 0)
+const rowsOf = (html, title) => html.split(`<h2>${title}</h2>`)[1].split('</table>')[0].split('<tr>').slice(2)
+const prods = rowsOf(td, 'By product').map(z => [...z.matchAll(/<td.*?>(.*?)<\/td>/gs)].map(c => c[1].replace(/<.*?>/g, ''))), itemSales = prods.reduce((n, z) => n + money(z[2]), 0)
+ok('there are sales to check', all > 0 && prods.length > 2)
+ok('every state adds up to the total', await sumOf('state', [...new Set(['Delhi', 'Maharashtra', ...opts(td, 'state')])]) === all)
+ok('shop plus sellers adds up to the total', await sumOf('seller', opts(td, 'seller')) === all)
+ok('delivered plus not delivered adds up to the total', await sumOf('stage', ['delivered', 'open']) === all)
+ok('every product adds up to item sales', await sumOf('product', opts(td, 'product')) === itemSales); ok('every category adds up to item sales', await sumOf('cat', opts(td, 'cat')) === itemSales)
+const top1 = rowsOf(td, 'Best sellers, day by day')[0]?.match(/1\. <b>(.*?)<\/b>, (\d+)/), most = Math.max(...prods.map(z => +z[1])); ok('best seller of the day is the one with most pieces', +top1?.[2] === most && prods.some(z => z[0] === top1[1] && +z[1] === most), JSON.stringify([top1?.slice(1), most]))
+ok('and is on the Today page', (await call('/admin/')).text.includes('Selling most today') && (await call('/admin/')).text.includes(`<b>${most} sold</b>`))
+ok('yesterday has no sales', sales(await rep('range=yesterday')) === 0); ok('bad filter values are ignored', sales(await rep("range=today&state=' OR 1=1&product=abc&seller=99999&coupon=zzz")) === all)
+ok('daily download names the best seller', (await rep('range=today&csv=days')).includes(`${top1[1]} x ${most}`))
+
+// order filters
+const ol = x => call('/admin/orders.php?' + x).then(z => z.text), many = html => +(html.match(/<b>(\d+)<\/b> orders?/)?.[1] ?? -1)
+ok('order filters add up', many(await ol('range=today&kind=real')) + many(await ol('range=today&kind=test')) === many(await ol('range=today')) && many(await ol('kind=test')) >= 1)
+ok('orders by date, state and product', many(await ol('range=yesterday')) === 0 && (await ol('state=Maharashtra')).includes(i2.ref) && !(await ol('state=Maharashtra')).includes(i1.ref) && many(await ol(`product=${opts(td, 'product')[0]}`)) >= 0)
+ok('tab counts follow the filters', /All 0</.test(await ol('range=yesterday'))); ok('order download follows the filters', !(await ol('state=Maharashtra&csv=1')).includes(i1.ref) && (await ol('state=Maharashtra&csv=1')).includes(i2.ref))
+ok('privacy page tells people their IP address is kept, and for how long', (await text('privacy')).includes('delete the IP address after 30 days'))
 ok('privacy page tells people about visit counting and sellers', (await text('privacy')).includes('random number') && (await text('privacy')).includes('Banane wala'))
 
 // lockouts

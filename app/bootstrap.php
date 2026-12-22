@@ -30,7 +30,7 @@ function db(): PDO
 }
 
 // To change the database later: raise SCHEMA and add the SQL under the new number.
-const SCHEMA = 4;
+const SCHEMA = 5;
 function migrate(PDO $pdo): void
 {
     if ((int) $pdo->query('PRAGMA user_version')->fetchColumn() >= SCHEMA) return;
@@ -41,6 +41,7 @@ function migrate(PDO $pdo): void
         if ($v < 2) $pdo->exec("CREATE TABLE waiting (phone TEXT PRIMARY KEY, items TEXT NOT NULL DEFAULT '[]', at TEXT NOT NULL DEFAULT (datetime('now')))");   // people who want to know when the shop opens
         if ($v < 3) $pdo->exec((string) file_get_contents(__DIR__ . '/schema-3.sql'));   // team roles, sellers, stock history, coupons, returns, invoices, visitors
         if ($v < 4) { $pdo->exec((string) file_get_contents(__DIR__ . '/schema-4.sql')); categories_from_products($pdo); }
+        if ($v < 5) $pdo->exec("ALTER TABLE visitors ADD COLUMN ip TEXT NOT NULL DEFAULT ''; CREATE INDEX visitors_day ON visitors (day)");   // blanked after IP_DAYS
         $pdo->exec('PRAGMA user_version = ' . SCHEMA);
         $pdo->exec('COMMIT');
     } catch (Throwable $e) { $pdo->exec('ROLLBACK'); throw $e; }
@@ -152,6 +153,14 @@ function mobile(string $s): string
     return preg_match('/^[6-9]\d{9}$/', $n) ? $n : '';
 }
 function ip(): string { return substr((string) ($_SERVER['REMOTE_ADDR'] ?? ''), 0, 45); }
+// How long visits are kept. The privacy page states both numbers, so changing them here changes the promise.
+const VISIT_DAYS = 120, IP_DAYS = 30;
+function forget_visits(): void
+{
+    $old = date('Y-m-d', strtotime('-' . VISIT_DAYS . ' days'));
+    q('DELETE FROM visitors WHERE day < ?', [$old]); q('DELETE FROM product_views WHERE day < ?', [$old]);
+    q("UPDATE visitors SET ip = '' WHERE day < ? AND ip <> ''", [date('Y-m-d', strtotime('-' . IP_DAYS . ' days'))]);
+}
 function when(?string $utc, string $f = 'j M Y, g:i a'): string { return $utc ? date($f, strtotime($utc . ' UTC')) : ''; }
 function clip(string $s, int $max): string { return mb_substr(trim(preg_replace('/\s+/u', ' ', $s) ?? ''), 0, $max); }
 function rs(int $n): string   // Indian commas: 1,23,456
@@ -333,7 +342,7 @@ const AREAS = [
     'money'     => ['Money', 'Sales numbers, reports and refunds'],
     'sellers'   => ['Sellers', 'Add sellers and record what they are paid'],
     'marketing' => ['Coupons', 'Coupons and the opening-day list'],
-    'live'      => ['Live', 'Who is on the shop right now'],
+    'live'      => ['Live', 'Who is on the shop now and who came before, with their IP addresses'],
     'settings'  => ['Settings', 'Shop settings and policies'],
 ];
 // Sellers get orders, products and stock, but only their own; each page narrows it with seller_of().

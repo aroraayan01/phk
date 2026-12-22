@@ -28,6 +28,11 @@ if (can('products', $u)):
     if (!$sid && ($apps = (int) qv("SELECT COUNT(*) FROM sellers WHERE status = 'applied'")) && can('sellers', $u)): ?><p class="flash"><?= $apps ?> <?= $apps === 1 ? 'maker has' : 'makers have' ?> applied to sell here. <a href="/admin/sellers.php?show=applied">Read the applications</a></p><?php endif;
     if (!$sid && ($samples = (int) qv('SELECT COUNT(*) FROM products WHERE sample = 1 AND active = 1'))): ?><p class="flash warn"><?= $samples ?> sample <?= $samples === 1 ? 'product is' : 'products are' ?> still showing in the shop. <a href="/admin/products.php">Replace or hide them</a> before you open.</p><?php endif;
 endif;
+// what is selling today
+$best = $money ? q('SELECT i.name, SUM(i.qty) units, SUM(i.unit_price * i.qty) paid FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.test = 0 AND o.' . SOLD . ($sid ? " AND o.seller_id = $sid" : '') . '
+    AND o.created_at >= ? GROUP BY i.product_id, i.name ORDER BY units DESC, paid DESC, i.name LIMIT 5', [$day])->fetchAll() : [];
+if ($best): ?><h2>Selling most today</h2><ul class="low"><?php foreach ($best as $b): ?>
+  <li><?= h($b['name']) ?> <span class="dim"><?= rs((int) $b['paid']) ?></span> <b><?= (int) $b['units'] ?> sold</b></li><?php endforeach ?></ul><?= $sid ? '' : '<p class="links"><a href="/admin/reports.php?range=week">Best sellers for each day</a></p>' ?><?php endif;
 if ($low): ?><h2>Running low</h2><ul class="low"><?php foreach ($low as $l): ?>
   <li><a href="/admin/inventory.php?q=<?= h(rawurlencode($l['name'])) ?>"><?= h($l['name']) ?></a> <?= h($l['colour'] . ($l['size'] !== '' ? ', ' . $l['size'] : '')) ?> <b><?= $l['qty'] ? $l['qty'] . ' left' : 'Sold out' ?></b></li><?php endforeach ?></ul><?php endif;
 if (can('orders', $u)): ?><h2>Latest orders</h2>

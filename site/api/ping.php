@@ -1,7 +1,7 @@
 <?php
 /* POST: a check-in from an open shop page, sent every 30 seconds while the page is in view. It feeds Admin > Live.
    {v: random id kept in the browser, p: which kind of page, s: product, b: things in the bag, bv: their value, n: a new page, h: opened a bargain, r: where they came from}
-   No IP address or name is saved, and the team's own visits are not counted. */
+   The IP address is kept for IP_DAYS days. No name is saved, and the team's own visits are not counted. */
 require __DIR__ . '/../../app/bootstrap.php';
 $in = api_in();
 $v = is_string($in['v'] ?? null) ? $in['v'] : '';
@@ -21,11 +21,11 @@ foreach (['google' => 'Google', 'instagram' => 'Instagram', 'facebook' => 'Faceb
 if (str_contains($from, 'pagalhaikya')) $from = '';
 
 $day = date('Y-m-d');
-q("INSERT INTO visitors (vid, day, first_at, seen_at, page, product, bag, bag_value, views, haggles, checkout, source, device) VALUES (?, ?, datetime('now'), datetime('now'), ?, ?, ?, ?, ?, ?, ?, ?, ?)
-   ON CONFLICT(vid, day) DO UPDATE SET seen_at = excluded.seen_at, page = excluded.page, product = excluded.product, bag = excluded.bag, bag_value = excluded.bag_value,
+q("INSERT INTO visitors (vid, day, first_at, seen_at, page, product, bag, bag_value, views, haggles, checkout, source, device, ip) VALUES (?, ?, datetime('now'), datetime('now'), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+   ON CONFLICT(vid, day) DO UPDATE SET seen_at = excluded.seen_at, page = excluded.page, product = excluded.product, bag = excluded.bag, bag_value = excluded.bag_value, ip = excluded.ip,
    views = views + excluded.views, haggles = haggles + excluded.haggles, checkout = max(checkout, excluded.checkout), source = CASE source WHEN '' THEN excluded.source ELSE source END",
-    [$v, $day, $page, $slug, max(0, min(99, (int) ($in['b'] ?? 0))), max(0, min(9999999, (int) ($in['bv'] ?? 0))), $fresh ? 1 : 0, ($in['h'] ?? 0) === 1 ? 1 : 0, $page === 'checkout' ? 1 : 0, $from, $device]);
+    [$v, $day, $page, $slug, max(0, min(99, (int) ($in['b'] ?? 0))), max(0, min(9999999, (int) ($in['bv'] ?? 0))), $fresh ? 1 : 0, ($in['h'] ?? 0) === 1 ? 1 : 0, $page === 'checkout' ? 1 : 0, $from, $device, ip()]);
 if ($fresh && $slug !== '' && qv('SELECT 1 FROM products WHERE slug = ?', [$slug])) q('INSERT INTO product_views (day, slug, n) VALUES (?, ?, 1) ON CONFLICT(day, slug) DO UPDATE SET n = n + 1', [$day, $slug]);
-// as the privacy page promises: gone after 120 days
-if (random_int(1, 300) === 1) { $old = date('Y-m-d', strtotime('-120 days')); q('DELETE FROM visitors WHERE day < ?', [$old]); q('DELETE FROM product_views WHERE day < ?', [$old]); }
+// as the privacy page promises. The first visitor of each day triggers it, and so does opening the visitor pages in the admin.
+if ($fresh && (int) qv('SELECT COUNT(*) FROM visitors WHERE day = ?', [$day]) === 1) forget_visits();
 json_out(['done' => true]);

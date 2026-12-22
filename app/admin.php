@@ -51,4 +51,38 @@ function orders_table(array $rows): void
     }
     echo '</tbody></table></div>';
 }
+/* ------------------------------------------------------ dates and filters, shared by Reports, Orders and Visitors */
+
+// Orders and visits are stored in UTC; a "day" in the admin is always an India day.
+function ist(string $col): string { return "date($col, '+5 hours', '+30 minutes')"; }
+function ranges(): array
+{
+    return ['today' => ['Today', 'today', 'today'], 'yesterday' => ['Yesterday', 'yesterday', 'yesterday'], 'week' => ['Last 7 days', '-6 days', 'today'], '30' => ['Last 30 days', '-29 days', 'today'],
+        'month' => ['This month', 'first day of this month', 'today'], 'last' => ['Last month', 'first day of last month', 'last day of last month'],
+        'fy' => ['This financial year', (date('n') >= 4 ? date('Y') : date('Y') - 1) . '-04-01', 'today']];
+}
+/* The dates asked for in the address: ?range=week, or ?from=...&to=... Returns [name of the range or '', from, to].
+   $default is a range name, or 'all' for no limit (then from and to are empty). */
+function day_range(string $default, array $only = []): array
+{
+    $all = ranges(); if ($only) $all = array_intersect_key($all, array_flip($only));
+    $d = function (string $s): string { $t = DateTime::createFromFormat('!Y-m-d', $s); return $t && $t->format('Y-m-d') === $s ? $s : ''; };
+    $of = fn(string $k) => [date('Y-m-d', strtotime($all[$k][1])), date('Y-m-d', strtotime($all[$k][2]))];
+    $from = $d(get('from')); $to = $d(get('to'));
+    if ($from === '' && $to === '') {
+        $k = isset($all[get('range')]) || get('range') === 'all' && $default === 'all' ? get('range') : $default;
+        return $k === 'all' ? ['all', '', ''] : [$k, ...$of($k)];
+    }
+    $from = $from ?: $to; $to = $to ?: max($from, date('Y-m-d'));
+    if ($to < $from) [$from, $to] = [$to, $from];
+    foreach ($all as $k => $_) if ($of((string) $k) === [$from, $to]) return [(string) $k, $from, $to];   // typed dates that happen to be "last 7 days"
+    return ['', $from, $to];
+}
+// A drop-down for a filter form. The first choice, with no value, means "don't filter".
+function choose(string $label, string $name, array $options, string $value, string $any): string
+{
+    $o = '<option value="">' . h($any) . '</option>';
+    foreach ($options as $k => $v) $o .= '<option value="' . h($k) . '"' . ((string) $k === $value ? ' selected' : '') . '>' . h($v) . '</option>';
+    return '<label class="f"><span>' . $label . '</span><select name="' . $name . '">' . $o . '</select></label>';
+}
 const ORDER_ROW = "SELECT o.*, (SELECT group_concat(i.name || CASE WHEN i.qty > 1 THEN ' x ' || i.qty ELSE '' END, ', ') FROM order_items i WHERE i.order_id = o.id) what, (SELECT name FROM sellers WHERE id = o.seller_id) seller FROM orders o";

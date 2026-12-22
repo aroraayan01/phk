@@ -75,7 +75,7 @@ $names = ['returns' => 'Returns and refunds', 'shipping' => 'Shipping', 'privacy
 <li><b>If you join the opening list:</b> your mobile number and what is in your bag. We use it once, to tell you the shop is open, then delete the list.</li>
 <li><b>If you ask to return something:</b> the reason, and the UPI ID you give us for the refund.</li>
 <li><b>Automatically:</b> your internet (IP) address, which we save with your order and use to block misuse.</li>
-<li><b>While you look around:</b> a random number your browser keeps, the page you are on, which products you open and how much is in your bag. We use it to count visitors and see which products people like. It is not linked to your name, and we don't save your IP address with it. We delete it after 120 days.</li></ul>
+<li><b>While you look around:</b> a random number your browser keeps, the page you are on, which products you open, how much is in your bag, the site you came from, the kind of device, and your IP address. We use it to count visitors, see which products people like and spot misuse. We do not put your name with it. We delete the IP address after <?= IP_DAYS ?> days and the rest after <?= VISIT_DAYS ?> days.</li></ul>
 <p>We do not ask for card details. Orders are paid in cash.</p>
 <h2>Why we use it</h2>
 <p>To deliver your order, talk to you about it, handle returns, stop fake orders and keep the records the law asks for. We do not sell your information or use it for ads.</p>
