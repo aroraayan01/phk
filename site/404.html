@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<base href="/">
+<title>Yeh page nahi mila | Pagal Hai Kya?</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="img/brand/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,100..800&family=Anek+Devanagari:wght@800&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header id="top"></header>
+<main class="desk">
+  <section class="talk sky"><p class="words" aria-live="polite"></p><canvas role="img" aria-label="A leather wallet with googly eyes, talking"></canvas></section>
+  <section class="paper">
+    <h1>Galat gali mein aa gaya</h1>
+    <p>Link purana hai ya galat type ho gaya.</p>
+    <p class="after"><a class="btn" href="/#shop">Dukaan mein chal</a><a class="link" href="/order.html">Mera order kahan hai?</a></p>
+  </section>
+</main>
+<footer id="foot"></footer>
+<script type="module">
+import { LINES } from '/js/data.js'
+import { mountBag } from '/js/bag.js'
+import { Shopkeeper } from '/js/shopkeeper.js'
+import { chrome } from '/js/ui.js'
+chrome(); mountBag()
+const k = new Shopkeeper(document.querySelector('.talk canvas'), document.querySelector('.talk .words')); k.face('doubt'); k.say(LINES.lost)
+</script>
+</body>
+</html>

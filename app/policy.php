@@ -43,14 +43,14 @@ $names = ['returns' => 'Returns and refunds', 'shipping' => 'Shipping', 'privacy
 <h2>Cancel before it ships</h2>
 <p>Open <a href="order.html">your order page</a> and press "Order cancel kar". It costs nothing. Once the order has shipped, the button goes away and the steps below apply.</p>
 <h2>Damaged, faulty or wrong item</h2>
-<p>Tell us within <?= $d($report) ?> of delivery and send a photo. We pay for the return courier and give you a replacement or a full refund, including any delivery charge you paid.</p>
+<p>Tell us within <?= $d($report) ?> of delivery and send a photo. We pay for the return courier and give you a replacement or a full refund. If everything in the order was damaged or wrong, that includes the delivery charge you paid.</p>
 <h2>Changed your mind</h2>
 <?php if ($days): ?>
 <p>You can return an item within <?= $d($days) ?> of delivery. This covers bargained prices too.</p>
 <ul><li>It must be unused, with its original packing.</li><li><?= setting('return_courier') === 'us' ? 'We pay for the return courier.' : 'You pay for the return courier.' ?></li><?= $fee ? '<li>The delivery charge you paid on the order is not refunded.</li>' : '' ?></ul>
 <?php else: ?><p>We do not take items back for a change of mind. Please check the size and colour before you order.</p><?php endif ?>
 <h2>How to return something</h2>
-<p>Open <a href="order.html">your order page</a> and press "Return karna hai?", or message <?= $wa ?> or write to <?= $mail ?> with your order number and the reason. We will tell you where to send it or arrange a pickup. Please don't send anything back before you hear from us.</p>
+<p>Open <a href="order.html">your order page</a> and press "Return karna hai?". You can choose which items to send back. Or message <?= $wa ?> or write to <?= $mail ?> with your order number and the reason. We will tell you where to send it or arrange a pickup. Please don't send anything back before you hear from us.</p>
 <h2>When you get the money</h2>
 <p>We check the item when it reaches us and send the refund within <?= $d($refund, 'working day') ?> of that. You paid in cash, so we refund by UPI or bank transfer to an account you choose.</p>
 
@@ -74,6 +74,7 @@ $names = ['returns' => 'Returns and refunds', 'shipping' => 'Shipping', 'privacy
 <ul><li><b>When you order:</b> your name, mobile number, delivery address, what you bought and, if you add it, your email.</li>
 <li><b>If you join the opening list:</b> your mobile number and what is in your bag. We use it once, to tell you the shop is open, then delete the list.</li>
 <li><b>If you ask to return something:</b> the reason, and the UPI ID you give us for the refund.</li>
+<li><b>If you review something you bought:</b> your stars and your words. We show them on the product page with your first name and city.</li>
 <li><b>Automatically:</b> your internet (IP) address, which we save with your order and use to block misuse.</li>
 <li><b>While you look around:</b> a random number your browser keeps, the page you are on, which products you open, how much is in your bag, the site you came from, the kind of device, and your IP address. We use it to count visitors, see which products people like and spot misuse. We do not put your name with it. We delete the IP address after <?= IP_DAYS ?> days and the rest after <?= VISIT_DAYS ?> days.</li></ul>
 <p>We do not ask for card details. Orders are paid in cash.</p>
@@ -87,7 +88,7 @@ $names = ['returns' => 'Returns and refunds', 'shipping' => 'Shipping', 'privacy
 <li>If you message us on WhatsApp, WhatsApp's own privacy policy applies.</li>
 <li>Government bodies, when the law requires it.</li></ul>
 <h2>What stays on your phone or computer</h2>
-<p>Your bag, your bargains, the address from your last order and the random visit number are saved in your own browser. Clear your browser data for this site to remove them. We do not use advertising or tracking cookies.</p>
+<p>Your bag, your bargains, the address from your last order, links to the orders you placed from this device and the random visit number are saved in your own browser. Clear your browser data for this site to remove them. We do not use advertising or tracking cookies.</p>
 <h2>How long we keep it</h2>
 <p>We keep order records for as long as Indian tax law requires, then delete them.</p>
 <h2>Your choices</h2>

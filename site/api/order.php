@@ -35,6 +35,7 @@ if (!$want) json_out(['error' => 'Thaila khaali hai.'], 422);
 class Stop extends RuntimeException { public function __construct(string $m, public array $fix = [], public int $status = 409, public array $fields = []) { parent::__construct($m); } }
 try {
     $made = transact(function () use ($want, $a, $once, $test, $code) {
+        if ($o = q1('SELECT ref, token FROM orders WHERE once = ?', [$once])) return ['again' => $o];   // the same tap, sent twice at the same moment
         $items = []; $fix = []; $sub = 0; $taken = [];
         foreach ($want as $n => $w) {
             $w = is_array($w) ? $w : [];
@@ -71,13 +72,12 @@ try {
         // one order per parcel: the shop's own things first, then each seller's
         $groups = []; foreach ($items as $i) $groups[$i['seller']][] = $i['row'];
         ksort($groups);
-        $abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'; $out = []; $left = $off; $k = 0;
+        $out = []; $left = $off; $k = 0;
         foreach ($groups as $seller => $rows) {
             $gsub = array_sum(array_map(fn($r) => $r[9] * $r[7], $rows));
             $goff = ++$k === count($groups) ? $left : (int) floor($off * $gsub / max(1, $sub)); $left -= $goff;
             $gfee = $k === 1 ? $fee : 0;
-            do { $ref = 'PHK-'; for ($i = 0; $i < 6; $i++) $ref .= $abc[random_int(0, 30)]; } while (qv('SELECT 1 FROM orders WHERE ref = ?', [$ref]));
-            $token = bin2hex(random_bytes(16));
+            $ref = new_ref(); $token = bin2hex(random_bytes(16));
             q('INSERT INTO orders (ref, token, once, basket, seller_id, name, phone, email, line, landmark, city, state, pincode, subtotal, coupon, discount, delivery, total, test, ip) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
                 [$ref, $token, $k === 1 ? $once : "$once-$k", $once, $seller ?: null, $a['name'], $a['phone'], $a['email'], $a['line'], $a['landmark'], $a['city'], $a['state'], $a['pincode'], $gsub, $off ? $code : '', $goff, $gfee, $gsub - $goff + $gfee, (int) $test, ip()]);
             $id = (int) db()->lastInsertId();
@@ -91,6 +91,7 @@ try {
 } catch (Stop $e) {
     json_out(['error' => $e->getMessage(), 'fix' => $e->fix] + ($e->fields ? ['fields' => $e->fields] : []), $e->status);
 }
+if (isset($made['again'])) json_out($made['again'] + ['parcels' => (int) qv('SELECT COUNT(*) FROM orders WHERE basket = ?', [$once])]);
 note_attempt('order');
 
 $site = 'https://pagalhaikya.com'; $tag = $test ? '[Test] ' : '';

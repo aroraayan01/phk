@@ -20,7 +20,7 @@ $rows = q("SELECT p.*, s.name seller, s.status seller_status, (SELECT name FROM 
 $pending = (int) qv("SELECT COUNT(*) FROM products WHERE review = 'pending'" . ($sid ? " AND seller_id = $sid" : ''));
 $tab = fn($k, $label) => '<a href="?show=' . $k . '"' . ($show === $k ? ' aria-current="page"' : '') . ">$label</a>";
 head('Products', 'products', $u); ?>
-<div class="top"><h1><?= $sid ? 'Your products' : 'Products' ?></h1><div class="row"><?= $sid ? '' : '<a class="btn" href="/admin/categories.php">Categories</a>' ?><a class="btn red" href="/admin/product.php">Add a product</a></div></div>
+<div class="top"><h1><?= $sid ? 'Your products' : 'Products' ?></h1><div class="row"><?= $sid ? '' : '<a class="btn" href="/admin/reviews.php">Reviews</a><a class="btn" href="/admin/categories.php">Categories</a>' ?><a class="btn red" href="/admin/product.php">Add a product</a></div></div>
 <?php if ($sid): ?><p>New products, and changes to name, price, photos or colours, are checked by the Pagal Hai Kya team before they show in the shop. Stock changes show at once.</p>
 <?php else: ?><p>Products show inside their category, in this order. The first one is also the one people bargain for at the top of the home page.</p><?php endif ?>
 <nav class="tabs"><a href="?" <?= $show === '' ? 'aria-current="page"' : '' ?>>All</a><?= $sid ? '' : $tab('ours', 'Ours') . $tab('sellers', "Sellers'") ?><?= $tab('pending', 'Waiting for approval ' . $pending) ?></nav>

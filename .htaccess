@@ -1,6 +1,7 @@
 # The website lives in site/. Everything else in this repo stays private.
 Options -Indexes
 DirectoryIndex index.html index.php
+ErrorDocument 404 /404.html
 RewriteEngine On
 
 # cPanel needs this folder to renew the HTTPS certificate

@@ -4,6 +4,9 @@ import { live } from './live.js'
 import { smooth } from './smooth.js'
 // Googly eyes that sit on any product picture and follow the cursor.
 export const eyesOn = p => { const [a, b, c, d, r] = p.eyes; return !r ? '' : [[a, b], [c, d]].map(([x, y], i) => `<span class="eye" style="left:${x * 100}%;top:${y * 100}%;width:${r * 200}%;--d:${i * 50}ms"><u></u></span>`).join('') }
+// on phones: tiles added later wake up too
+let io = null
+export const wake = () => io && document.querySelectorAll('.tile').forEach(t => io.observe(t))
 export function watch() {
   let x = 0, y = 0, queued = false
   const go = () => {
@@ -18,8 +21,8 @@ export function watch() {
   addEventListener('pointermove', e => { x = e.clientX; y = e.clientY; if (!queued) { queued = true; requestAnimationFrame(go) } }, { passive: true })
   // no cursor on phones: whatever is in the middle of the screen wakes up
   if (matchMedia('(hover: none)').matches) {
-    const io = new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle('awake', e.isIntersecting)), { rootMargin: '-35% 0px -35% 0px' })
-    document.querySelectorAll('.tile').forEach(t => io.observe(t))
+    io = new IntersectionObserver(es => es.forEach(e => e.target.classList.toggle('awake', e.isIntersecting)), { rootMargin: '-35% 0px -35% 0px' })
+    wake()
   }
   document.addEventListener('click', e => { const b = e.target.closest('[data-haggle]'); if (b) { const p = get(b.dataset.haggle), f = firstPick(p); openHaggle(p, f.colour, f.size) } })
 }
@@ -27,7 +30,7 @@ export const tile = p => {
   const { colour, sold } = firstPick(p)
   return `<article class="tile ${p.bg}"><a href="product.php?p=${p.id}" aria-label="${esc(p.name)}, ${esc(p.what)}"><div class="pic"><img class="${flat(p, colour)}" src="${img(p.id, colour)}" alt="${esc(p.what)} in ${esc(COLOURS[colour][0].toLowerCase())}" width="900" height="1000" loading="lazy">${eyesOn(p)}</div></a>
   <p class="says" aria-hidden="true">${esc(p.says)}</p>
-  <div class="info"><h3>${esc(p.name)}</h3><p>${esc(p.what)}</p><p class="rs">${rs(p.price)}</p>${sold ? '<button class="btn" disabled>Khatam</button>' : `<button class="btn" data-haggle="${p.id}" aria-label="Bargain for ${esc(p.name)}">Bargain kar</button>`}</div></article>`
+  <div class="info"><h3>${esc(p.name)}</h3><p>${esc(p.what)}</p><p class="rs">${rs(p.price)}${p.stars ? ` <small aria-label="5 mein se ${p.stars} star">★ ${p.stars}</small>` : ''}</p>${sold ? '<button class="btn" disabled>Khatam</button>' : `<button class="btn" data-haggle="${p.id}" aria-label="Bargain for ${esc(p.name)}">Bargain kar</button>`}</div></article>`
 }
 export const tiles = (skip, n = 99) => PRODUCTS.filter(p => p.id !== skip).slice(0, n).map(tile).join('')
 

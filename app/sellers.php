@@ -15,9 +15,9 @@ function seller_money(int $sid): array
 function seller_ledger(int $sid): array
 {
     $rows = [];
-    foreach (q('SELECT o.ref, o.status, ' . SELLER_EARN . " earned, (SELECT at FROM order_events e WHERE e.order_id = o.id AND e.status = 'delivered' ORDER BY id DESC LIMIT 1) at
+    foreach (q('SELECT o.id, o.ref, o.status, ' . SELLER_EARN . " earned
         FROM orders o WHERE o.seller_id = ? AND o.test = 0 AND o.status IN ('delivered', 'return_asked')", [$sid]) as $o)
-        $rows[] = ['on' => date('Y-m-d', strtotime(($o['at'] ?? 'now') . ' UTC')), 'what' => 'Delivered ' . $o['ref'], 'ref' => $o['ref'], 'amount' => (int) $o['earned']];
+        $rows[] = ['on' => date('Y-m-d', strtotime((delivered_at((int) $o['id']) ?? 'now') . ' UTC')), 'what' => 'Delivered ' . $o['ref'], 'ref' => $o['ref'], 'amount' => (int) $o['earned']];
     foreach (q('SELECT * FROM payouts WHERE seller_id = ?', [$sid]) as $p)
         $rows[] = ['on' => $p['paid_on'], 'what' => ($p['amount'] >= 0 ? 'Paid' : 'Received from seller') . ($p['ref'] !== '' ? ', ' . $p['ref'] : '') . ($p['note'] !== '' ? ' (' . $p['note'] . ')' : ''), 'ref' => '', 'amount' => -(int) $p['amount']];
     usort($rows, fn($a, $b) => [$a['on'], $a['amount'] < 0] <=> [$b['on'], $b['amount'] < 0]);
@@ -28,6 +28,6 @@ function ledger_table(array $rows): void
 {
     if (!$rows) { echo '<p class="none">Nothing yet. Sales show up here once they are delivered.</p>'; return; }
     echo '<div class="scroll"><table><thead><tr><th>Date</th><th>What</th><th class="n">Amount</th><th class="n">Owed after</th></tr></thead><tbody>';
-    foreach (array_reverse($rows) as $r) echo '<tr><td>', h(date('j M Y', strtotime($r['on']))), '</td><td>', $r['ref'] !== '' ? '<a href="/admin/order.php?ref=' . h($r['ref']) . '">' . h($r['what']) . '</a>' : h($r['what']), '</td><td class="n">', $r['amount'] >= 0 ? '+' . rs($r['amount']) : rs($r['amount']), '</td><td class="n"><b>', rs($r['balance']), '</b></td></tr>';
+    foreach (array_reverse($rows) as $r) echo '<tr><td>', h(date('j M Y', strtotime($r['on']))), '</td><td>', $r['ref'] !== '' ? go('orders', '/admin/order.php?ref=' . $r['ref'], $r['what']) : h($r['what']), '</td><td class="n">', $r['amount'] >= 0 ? '+' . rs($r['amount']) : rs($r['amount']), '</td><td class="n"><b>', rs($r['balance']), '</b></td></tr>';
     echo '</tbody></table></div>';
 }

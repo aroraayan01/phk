@@ -30,7 +30,7 @@ function db(): PDO
 }
 
 // To change the database later: raise SCHEMA and add the SQL under the new number.
-const SCHEMA = 5;
+const SCHEMA = 6;
 function migrate(PDO $pdo): void
 {
     if ((int) $pdo->query('PRAGMA user_version')->fetchColumn() >= SCHEMA) return;
@@ -42,6 +42,7 @@ function migrate(PDO $pdo): void
         if ($v < 3) $pdo->exec((string) file_get_contents(__DIR__ . '/schema-3.sql'));   // team roles, sellers, stock history, coupons, returns, invoices, visitors
         if ($v < 4) { $pdo->exec((string) file_get_contents(__DIR__ . '/schema-4.sql')); categories_from_products($pdo); }
         if ($v < 5) $pdo->exec("ALTER TABLE visitors ADD COLUMN ip TEXT NOT NULL DEFAULT ''; CREATE INDEX visitors_day ON visitors (day)");   // blanked after IP_DAYS
+        if ($v < 6) $pdo->exec((string) file_get_contents(__DIR__ . '/schema-6.sql'));   // reviews, part returns, invoices that keep what they said
         $pdo->exec('PRAGMA user_version = ' . SCHEMA);
         $pdo->exec('COMMIT');
     } catch (Throwable $e) { $pdo->exec('ROLLBACK'); throw $e; }
@@ -161,6 +162,27 @@ function forget_visits(): void
     q('DELETE FROM visitors WHERE day < ?', [$old]); q('DELETE FROM product_views WHERE day < ?', [$old]);
     q("UPDATE visitors SET ip = '' WHERE day < ? AND ip <> ''", [date('Y-m-d', strtotime('-' . IP_DAYS . ' days'))]);
 }
+// A copy of the whole database once a day, kept for BACKUPS days. It protects against a mistake or a broken file;
+// it sits on the same server, so the owner should also download one now and then (Team > Backups).
+const BACKUPS = 14;
+function backup_dir(): string { return data_dir() . '/backups'; }
+// Returns what went wrong, or null.
+function backup_db(bool $again = false): ?string
+{
+    $file = backup_dir() . '/phk-' . date('Y-m-d') . '.sqlite'; if (is_file($file) && !$again) return null;
+    try {
+        if (!is_dir(backup_dir())) mkdir(backup_dir(), 0700, true);
+        $tmp = $file . '.' . bin2hex(random_bytes(4)); 
+        if (version_compare((string) qv('SELECT sqlite_version()'), '3.27', '>=') && !getenv('PHK_OLD_SQLITE')) db()->exec('VACUUM INTO ' . db()->quote($tmp));
+        elseif (class_exists('SQLite3')) { $from = new SQLite3(data_dir() . '/phk.sqlite', SQLITE3_OPEN_READONLY); $from->busyTimeout(5000); $to = new SQLite3($tmp); if (!$from->backup($to)) throw new RuntimeException('copying failed'); $to->close(); $from->close(); }   // older servers
+        else throw new RuntimeException('this server needs SQLite 3.27 or the sqlite3 extension for PHP');
+        chmod($tmp, 0600); if ($again && is_file($file)) unlink($file); rename($tmp, $file);
+        foreach (array_slice(array_reverse(glob(backup_dir() . '/phk-*.sqlite') ?: []), BACKUPS) as $old) unlink($old);
+        return null;
+    } catch (Throwable $e) { error_log('phk backup: ' . $e->getMessage()); if (isset($tmp)) @unlink($tmp); return $e->getMessage(); }
+}
+// Once-a-day jobs. The first visitor of the day starts them, and so does opening the admin.
+function daily(): void { backup_db(); forget_visits(); }
 function when(?string $utc, string $f = 'j M Y, g:i a'): string { return $utc ? date($f, strtotime($utc . ' UTC')) : ''; }
 function clip(string $s, int $max): string { return mb_substr(trim(preg_replace('/\s+/u', ' ', $s) ?? ''), 0, $max); }
 function rs(int $n): string   // Indian commas: 1,23,456
@@ -188,11 +210,13 @@ function too_many(string $what, int $max, int $minutes): bool
 }
 function note_attempt(string $what): void { q("DELETE FROM attempts WHERE at < datetime('now', '-1 day')"); q('INSERT INTO attempts (what, ip) VALUES (?, ?)', [$what, ip()]); }
 
-function send_mail(string $to, string $subject, string $body): void
+// Returns whether the server took the email. On a local test shop it is written to mail.log instead.
+function send_mail(string $to, string $subject, string $body): bool
 {
-    if (DEV || !filter_var($to, FILTER_VALIDATE_EMAIL)) return;
+    if (!filter_var($to, FILTER_VALIDATE_EMAIL)) return false;
+    if (DEV) return (bool) file_put_contents(data_dir() . '/mail.log', "To: $to\nSubject: $subject\n\n$body\n-----\n", FILE_APPEND);
     $from = 'orders@pagalhaikya.com';
-    @mail($to, '=?UTF-8?B?' . base64_encode($subject) . '?=', $body, "From: Pagal Hai Kya <$from>\r\nContent-Type: text/plain; charset=UTF-8\r\n", '-f' . $from);
+    return @mail($to, '=?UTF-8?B?' . base64_encode($subject) . '?=', $body, "From: Pagal Hai Kya <$from>\r\nContent-Type: text/plain; charset=UTF-8\r\n", '-f' . $from);
 }
 
 const STATES = ['Andaman and Nicobar Islands', 'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chandigarh', 'Chhattisgarh', 'Dadra and Nagar Haveli and Daman and Diu',
@@ -261,13 +285,85 @@ function move_order(int $id, string $to, string $by, string $note = '', bool $re
         return null;
     });
 }
-// When the order reached the customer, or null.
-function delivered_at(int $id): ?string { return qv("SELECT at FROM order_events WHERE order_id = ? AND status = 'delivered' ORDER BY id DESC LIMIT 1", [$id]) ?: null; }
+// When the order reached the customer, or null: the first "delivered" since it last shipped. Refusing a return does not start the days again.
+function delivered_at(int $id): ?string
+{
+    return qv("SELECT at FROM order_events WHERE order_id = ? AND status = 'delivered' AND id > COALESCE((SELECT MAX(id) FROM order_events WHERE order_id = ? AND status IN ('confirmed', 'shipped')), 0) ORDER BY id LIMIT 1", [$id, $id]) ?: null;
+}
+// Did we get the money? Cash on delivery is only paid when it is delivered, so a parcel nobody accepted has nothing to refund.
+function was_paid(array $o): bool { return $o['payment'] !== 'cod' || delivered_at((int) $o['id']) !== null; }
+function can_refund(array $o): bool { return !$o['test'] && in_array($o['status'], ['returned', 'return_asked', 'cancelled'], true) && was_paid($o); }
+// What the returns policy promises: the delivery charge comes back only when the item was damaged or wrong.
+function refund_due(array $o): int { return (int) $o['total'] - (in_array($o['return_reason'], ['mind', 'size'], true) ? (int) $o['delivery'] : 0); }
+// Why the shop said no to a return, or null if it didn't.
+function return_refused(int $id): ?string
+{
+    $e = q1("SELECT note FROM order_events WHERE order_id = ? AND status = 'delivered' AND id > (SELECT MIN(id) FROM order_events WHERE order_id = ? AND status = 'return_asked') ORDER BY id DESC LIMIT 1", [$id, $id]);
+    return $e ? $e['note'] : null;
+}
+function new_ref(): string
+{
+    $abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+    do { $ref = 'PHK-'; for ($i = 0; $i < 6; $i++) $ref .= $abc[random_int(0, 30)]; } while (qv('SELECT 1 FROM orders WHERE ref = ?', [$ref]));
+    return $ref;
+}
+/* Takes some pieces out of a delivered order (or one with a return asked) into an order of their own, so only those go through the return.
+   $take: [order_items id => how many]. Returns the id to carry on with: the new order, the same one if everything was chosen, or null if nothing was. */
+function split_order(int $id, array $take, string $by): ?int
+{
+    require_once __DIR__ . '/invoice.php';
+    $o = q1('SELECT * FROM orders WHERE id = ?', [$id]);
+    $may = ['delivered', 'return_asked'];
+    if (!$o || !in_array($o['status'], $may, true)) return null;
+    if (!$o['test']) invoice(invoiced_order($o));   // the invoice covers the whole order, so it is made before anything leaves it
+    return transact(function () use ($id, $take, $by, $may) {
+        $o = q1('SELECT * FROM orders WHERE id = ?', [$id]); if (!in_array($o['status'], $may, true)) return null;
+        $items = q('SELECT * FROM order_items WHERE order_id = ? ORDER BY id', [$id])->fetchAll(); $worth = $pieces = $stay = 0;
+        foreach ($items as &$i) { $i['go'] = max(0, min((int) $i['qty'], (int) ($take[$i['id']] ?? 0))); $pieces += $i['go']; $stay += $i['qty'] - $i['go']; $worth += $i['go'] * $i['unit_price']; }
+        unset($i);
+        if (!$pieces) return null;
+        if (!$stay) return $id;
+        $off = (int) floor($o['discount'] * $worth / max(1, (int) $o['subtotal'])); $basket = $o['basket'] ?: $o['once'];
+        $new = array_merge($o, ['ref' => new_ref(), 'token' => bin2hex(random_bytes(16)), 'once' => 'part-' . bin2hex(random_bytes(12)), 'basket' => $basket, 'subtotal' => $worth, 'discount' => $off, 'delivery' => 0, 'total' => $worth - $off,
+            'note' => '', 'refund' => 0, 'refund_note' => '', 'refunded_on' => '', 'split_from' => $o['split_from'] ?: $o['ref']]);
+        unset($new['id']);
+        q('INSERT INTO orders (' . implode(', ', array_keys($new)) . ') VALUES (' . implode(', ', array_fill(0, count($new), '?')) . ')', array_values($new)); $to = (int) db()->lastInsertId();
+        q('UPDATE orders SET basket = ?, subtotal = subtotal - ?, discount = discount - ?, total = total - ? WHERE id = ?', [$basket, $worth, $off, $worth - $off, $id]);
+        q('INSERT INTO order_events (order_id, status, note, by_who, at) SELECT ?, status, note, by_who, at FROM order_events WHERE order_id = ? ORDER BY id', [$to, $id]);
+        foreach ($items as $i) if ($i['go']) {
+            $fee = (int) round($i['fee'] * $i['go'] / $i['qty']); $row = array_merge($i, ['order_id' => $to, 'qty' => $i['go'], 'fee' => $fee]); unset($row['id'], $row['go']);
+            q('INSERT INTO order_items (' . implode(', ', array_keys($row)) . ') VALUES (' . implode(', ', array_fill(0, count($row), '?')) . ')', array_values($row));
+            if ($i['go'] === (int) $i['qty']) q('DELETE FROM order_items WHERE id = ?', [$i['id']]); else q('UPDATE order_items SET qty = qty - ?, fee = fee - ? WHERE id = ?', [$i['go'], $fee, $i['id']]);
+        }
+        q("INSERT INTO order_events (order_id, status, note, by_who) VALUES (?, ?, ?, ?)", [$id, $o['status'], "$pieces " . ($pieces === 1 ? 'piece' : 'pieces') . " moved to {$new['ref']} for a return", $by]);
+        return $to;
+    });
+}
+// The email a customer gets when their order moves, if they gave an address.
+function tell_customer(array $o, string $to, string $note = ''): void
+{
+    $days = max(1, (int) setting('refund_days'));
+    [$head, $text] = match ($to) {
+        'shipped' => ["Order {$o['ref']} nikal gaya", 'tera order raste mein hai.' . ($o['tracking'] !== '' ? "\n\n{$o['courier']} tracking number: {$o['tracking']}" : '')],
+        'delivered' => ["Order {$o['ref']} pahunch gaya", 'order mil gaya na? Kaisa laga, order page pe bata de. Bill bhi wahin hai.'],
+        'cancelled' => ["Order {$o['ref']} cancel ho gaya", "tera order humne cancel kar diya hai" . ($note !== '' ? ": $note" : '.') . ($o['payment'] === 'cod' ? "\n\nCash on delivery tha, toh tujhe kuch nahi dena." : '')],
+        'returned' => was_paid($o) ? ["Return mil gaya, {$o['ref']}", "tera return humein mil gaya. Refund $days working days mein aa jayega."] : ['', ''],
+        default => ['', ''],
+    };
+    if ($head !== '') send_mail($o['email'], $head, "{$o['name']}, $text\n\nhttps://pagalhaikya.com/order.html?t={$o['token']}\n\nPagal Hai Kya?\n");
+}
+// The message the WhatsApp button on an order starts with.
+function wa_text(array $o): string
+{
+    return "Hi {$o['name']}, Pagal Hai Kya se. Tera order {$o['ref']}, " . match ($o['status']) {
+        'new' => 'total ' . rs((int) $o['total']) . ', cash on delivery. Confirm karun?', 'confirmed' => 'pack ho raha hai.', 'shipped' => 'nikal gaya hai.' . ($o['tracking'] !== '' ? " {$o['courier']} {$o['tracking']}." : '') . ' Cash ready rakhna: ' . rs((int) $o['total']) . '.',
+        'delivered' => 'pahunch gaya na? Kaisa laga?', 'return_asked' => 'ka return tune maanga hai. Uske baare mein baat karni thi.', 'cancelled' => 'cancel ho gaya hai.', 'returned' => 'wapas aa gaya hai.' };
+}
 // Which return reasons the customer can pick now. Empty: no return possible.
 // As the returns policy promises: damaged or wrong items within the return window (7 days if there is none), anything else within the window.
 function return_options(array $o): array
 {
-    if ($o['status'] !== 'delivered' || $o['test'] || !policies_live() || !($at = delivered_at((int) $o['id']))) return [];
+    if ($o['status'] !== 'delivered' || $o['test'] || !policies_live() || !($at = delivered_at((int) $o['id'])) || return_refused((int) $o['id']) !== null) return [];
     $days = (time() - strtotime($at . ' UTC')) / 86400; $window = (int) setting('return_days');
     $can = [];
     foreach (array_keys(RETURN_WHY) as $k) { $limit = in_array($k, ['damaged', 'wrong'], true) ? ($window ?: 7) : $window; if ($limit > 0 && $days <= $limit) $can[] = $k; }

@@ -36,6 +36,8 @@ function head(string $title, string $on = '', ?array $u = null): void
     unset($_SESSION['flash']);
 }
 function foot(): void { echo '</main></body></html>'; }
+// A link, or just the words when this login cannot open that page.
+function go(string $area, string $url, string $label, string $class = ''): string { return can($area) ? '<a' . ($class !== '' ? " class=\"$class\"" : '') . ' href="' . h($url) . '">' . h($label) . '</a>' : ($class !== '' ? '<b>' . h($label) . '</b>' : h($label)); }
 function pill(string $s): string { return '<span class="pill ' . h($s) . '">' . h(STATUSES[$s] ?? $s) . '</span>'; }
 function field(string $label, string $name, $value, string $attrs = '', string $hint = ''): string
 {

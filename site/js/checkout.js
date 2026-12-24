@@ -1,4 +1,4 @@
-import { SHOP, LINES, COLOURS, get, img, flat, rs, esc, api } from './data.js'
+import { SHOP, LINES, COLOURS, get, img, flat, rs, esc, api, saveOrder } from './data.js'
 import { mountBag, readBag, writeBag, priceOf } from './bag.js'
 import { Shopkeeper } from './shopkeeper.js'
 import { chrome } from './ui.js'
@@ -55,7 +55,7 @@ form.addEventListener('submit', async e => {
   busy = false; $('.place').disabled = false
   if (r.ok) {
     try { localStorage.setItem(KEY, JSON.stringify(me)) } catch {}
-    writeBag([]); sessionStorage.removeItem('phk.haggle.v1'); location.replace(`order.html?t=${r.token}`); return
+    saveOrder(r.ref, r.token); writeBag([]); sessionStorage.removeItem('phk.haggle.v1'); location.replace(`order.html?t=${r.token}`); return
   }
   keeper.face('shock'); keeper.say(LINES.wrong); tell(r.error)
   if (r.fields?.coupon) { deal = null; couponSay(r.fields.coupon); ticket = once(); bill(); return }

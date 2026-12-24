@@ -2,6 +2,13 @@
 require __DIR__ . '/../../app/admin.php';
 $u = admin('settings');
 $phone = fn(string $s) => substr((string) preg_replace('/\D/', '', $s), -10);
+if (is_post() && post('do') === 'mail') {
+    $to = setting('notify_email');
+    if ($to === '') flash('Fill in "Email new orders to" and save it first.', 'bad');
+    elseif (send_mail($to, 'Test email from Pagal Hai Kya', "This is what an order email looks like when it arrives.\n\nIf it landed in spam, mark it as not spam so real orders don't.\n")) flash("Sent to $to. If it isn't there in five minutes, check the spam folder.");
+    else flash('The server refused to send it. Ask whoever runs the hosting to check that this account can send email.', 'bad');
+    redirect('/admin/settings.php');
+}
 if (is_post()) {
     $new = ['shop_open' => post('shop_open') === '1' ? '1' : '0', 'support_phone' => $phone(post('support_phone')), 'waiting_list' => post('waiting_list') === '1' ? '1' : '0', 'blocked_pins' => preg_replace('/[^0-9,]/', '', post('blocked_pins'))];
     foreach (['delivery_fee', 'free_over', 'return_days', 'refund_days'] as $k) $new[$k] = (string) (int) preg_replace('/\D/', '', post($k));
@@ -37,7 +44,8 @@ head('Settings', 'settings', $u); ?>
     <?= field("Pincodes you don't deliver to", 'blocked_pins', setting('blocked_pins'), 'placeholder="744, 682555"', 'Separate with commas. 744 blocks every pincode that starts with 744.') ?></div>
   <div class="card"><h2>Contact</h2>
     <div class="pair"><?= field('WhatsApp number', 'support_phone', setting('support_phone'), 'inputmode="tel"', 'Customers can message this from their order page.') ?><?= field('Support email', 'support_email', setting('support_email'), 'type="email"', 'Shown on the contact page.') ?></div>
-    <?= field('Email new orders to', 'notify_email', setting('notify_email'), 'type="email"', 'Leave empty for no emails. Orders always show up here.') ?></div>
+    <?= field('Email new orders to', 'notify_email', setting('notify_email'), 'type="email"', 'Leave empty for no emails. Orders always show up here.') ?>
+    <?php if (setting('notify_email') !== ''): ?><button class="btn" form="mailtest">Send a test email</button><?php endif ?></div>
   <div class="card"><h2>Business</h2>
     <div class="pair"><?= field('Business name', 'business_name', setting('business_name'), '', 'As registered. Shown on packing slips and policies.') ?><?= field('GSTIN', 'gstin', setting('gstin')) ?></div>
     <label class="f"><span>Address</span><textarea name="business_address" rows="3"><?= h(setting('business_address')) ?></textarea></label>
@@ -47,7 +55,7 @@ head('Settings', 'settings', $u); ?>
   <div class="card"><h2>Stock and sellers</h2>
     <div class="pair"><?= field('Running low at', 'low_stock', setting('low_stock'), 'inputmode="numeric"', 'Pieces left. Each colour and size can have its own number on the Stock page.') ?><?= field('Commission for new sellers (%)', 'default_commission', setting('default_commission'), 'inputmode="numeric"', 'What the shop keeps from each sale. Change it per seller.') ?></div>
     <label class="check"><input type="checkbox" name="sellers_open" value="1" <?= setting('sellers_open') === '1' ? 'checked' : '' ?>> Show a "Sell with us" form, so makers can apply</label>
-    <p><small>Applications land on the <a href="/admin/sellers.php">Sellers</a> page. Nobody gets a login until you approve them.</small></p></div>
+    <p><small>Applications land on the <?= go('sellers', '/admin/sellers.php', 'Sellers') ?> page. Nobody gets a login until you approve them.</small></p></div>
   <div class="card" id="policies"><h2>Policies</h2>
     <p>These fill in the five policy pages. Read each one before you publish, because customers can hold you to it.</p>
     <div class="pair"><?= field('Delivery time (working days)', 'delivery_days', setting('delivery_days'), 'placeholder="4 to 7"') ?><?= field('Return window (days)', 'return_days', setting('return_days'), 'inputmode="numeric"', '0 means only damaged or wrong items can come back.') ?></div>
@@ -60,4 +68,5 @@ head('Settings', 'settings', $u); ?>
     <p><small><?= $live ? 'Customers can see them now.' : 'Only your team can see them now.' ?></small></p></div>
   <button class="btn red">Save settings</button>
 </form>
+<form method="post" id="mailtest"><?= csrf_field() ?><input type="hidden" name="do" value="mail"></form>
 <?php foot();

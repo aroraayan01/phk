@@ -17,6 +17,11 @@ A leather shop where you bargain with a talking wallet.
 
 ## Test it
     sh test/run.sh      (set PHP=/path/to/php if it is not on the PATH)
+    sh test/walk.sh     every kind of login, a whole life of orders, returns, refunds and reviews
+
+## Backups
+The shop copies its database once a day into `phk-data/backups` and keeps 14. The owner can download them, and the product photos, under Team > Backups.
+To go back to one: close the shop in Settings, then in `phk-data` replace `phk.sqlite` with the copy and delete `phk.sqlite-wal` and `phk.sqlite-shm` if they are there.
 
 ## Update the server (WHM Terminal)
     su -s /bin/bash bookmyvessel -c 'cd ~/public_html/pagalhaikya.com && git pull'

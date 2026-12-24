@@ -30,7 +30,9 @@ unset($c);
 $errors = [];
 
 if (is_post() && post('do') === 'delete' && $p) {
-    q('DELETE FROM products WHERE id = ?', [$p['id']]); q('DELETE FROM stock_moves WHERE product_id = ?', [$p['id']]);
+    transact(function () use ($p) {   // old orders let go of it first, because SQLite may give its number to the next product
+        q('UPDATE order_items SET product_id = NULL WHERE product_id = ?', [$p['id']]); q('DELETE FROM products WHERE id = ?', [$p['id']]); q('DELETE FROM stock_moves WHERE product_id = ?', [$p['id']]);
+    });
     log_act($u, "Deleted {$p['name']}"); flash($p['name'] . ' deleted. Old orders keep their copy.'); redirect('/admin/products.php');
 }
 if (is_post()) {
@@ -104,7 +106,7 @@ if (is_post()) {
 }
 head($p ? $p['name'] : 'Add a product', 'products', $u); ?>
 <div class="top"><h1><?= $p ? h($p['name']) : 'Add a product' ?></h1><?php if ($p && $p['active'] && $p['review'] === ''): ?><a class="btn" href="/product.php?p=<?= h($p['slug']) ?>" target="_blank" rel="noopener">See it in the shop</a><?php endif ?></div>
-<?php if ($seller && !$sid): ?><p>From seller <a href="/admin/seller.php?id=<?= $seller['id'] ?>"><?= h($seller['name']) ?></a><?= $seller['status'] !== 'active' ? ' (' . h($seller['status']) . ', so it is not showing)' : '' ?>.</p><?php endif ?>
+<?php if ($seller && !$sid): ?><p>From seller <?= go('sellers', '/admin/seller.php?id=' . $seller['id'], $seller['name']) ?><?= $seller['status'] !== 'active' ? ' (' . h($seller['status']) . ', so it is not showing)' : '' ?>.</p><?php endif ?>
 <?php if ($p && $p['review'] === 'pending'): ?>
   <?php if ($sid): ?><p class="flash warn">Waiting for the Pagal Hai Kya team to check it. It is not in the shop yet.</p>
   <?php else: ?><div class="card review"><h2>Waiting for your approval</h2><p>Check the photos, the price and the lowest price, then approve it or send it back.</p>

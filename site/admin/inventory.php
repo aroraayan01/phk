@@ -27,6 +27,8 @@ $all = variants($mine);
 $owns = fn(int $pid) => (bool) qv('SELECT 1 FROM products p WHERE p.id = ?' . $mine, [$pid]);
 
 if (is_post()) {
+    // PHP drops everything after its limit on form fields without a word, so the last field says whether all of it arrived
+    if (post('all') !== '1') { flash('That was too many changes at once, so nothing was saved. Search for a product and save it in smaller parts.', 'bad'); redirect('/admin/inventory.php?' . http_build_query(array_filter(['q' => $find, 'show' => $show]))); }
     $why = WHY[post('why')] ?? WHY['other']; $note = clip(post('note'), 120); $label = $why . ($note !== '' ? ": $note" : '');
     $changed = 0; $bad = [];
     $skus = [];
@@ -86,11 +88,11 @@ head('Stock', 'inventory', $u); ?>
 <nav class="tabs"><?= $tab('', 'All') . $tab('low', 'Running low') . $tab('out', 'Sold out') . $tab('off', 'Not counted') ?></nav>
 <form class="find"><input type="hidden" name="show" value="<?= h($show) ?>"><input type="search" name="q" value="<?= h($find) ?>" placeholder="Product, colour or SKU" aria-label="Search stock"><button class="btn">Search</button></form>
 <?php if (!$rows): ?><p class="none">Nothing here.</p><?php else: ?>
-<form method="post"><?= csrf_field() ?>
+<form method="post" id="stock"><?= csrf_field() ?>
 <p><small>Type the number you counted. If something sells while this page is open, the sale still counts. Leave a box empty to not count that one. Low at: empty uses the shop's number, <?= (int) setting('low_stock') ?>.</small></p>
 <div class="scroll"><table class="stocks"><thead><tr><th>Product</th><th>SKU</th><th class="n">Sold, 30 days</th><th class="n">In stock</th><th class="n">Low at</th></tr></thead><tbody>
 <?php $n = 0; foreach ($rows as $r): $n++; ?>
-  <tr class="<?= $r['qty'] === 0 ? 'out' : ($isLow($r) ? 'lowrow' : '') ?>"><td><div class="row"><img class="mini" src="/<?= h($r['img']) ?>" alt=""><div><a class="go" href="/admin/product.php?id=<?= h($r['slug']) ?>"><?= h($r['name']) ?></a><?= $r['active'] ? '' : ' <small>(hidden)</small>' ?><br><small><?= h($r['colour'] . ($r['size'] !== '' ? ', size ' . $r['size'] : '')) ?></small></div></div>
+  <tr class="<?= $r['qty'] === 0 ? 'out' : ($isLow($r) ? 'lowrow' : '') ?>"><td><div class="row"><img class="mini" src="/<?= h($r['img']) ?>" alt=""><div><?= go('products', '/admin/product.php?id=' . $r['slug'], $r['name'], 'go') ?><?= $r['active'] ? '' : ' <small>(hidden)</small>' ?><br><small><?= h($r['colour'] . ($r['size'] !== '' ? ', size ' . $r['size'] : '')) ?></small></div></div>
       <input type="hidden" name="r[<?= $n ?>][pid]" value="<?= $r['pid'] ?>"><input type="hidden" name="r[<?= $n ?>][ckey]" value="<?= h($r['ckey']) ?>"><input type="hidden" name="r[<?= $n ?>][size]" value="<?= h($r['size']) ?>"><input type="hidden" name="r[<?= $n ?>][was]" value="<?= $r['qty'] ?? '' ?>"></td>
     <td><input class="in sku" name="r[<?= $n ?>][sku]" value="<?= h($r['sku']) ?>" maxlength="40" aria-label="SKU" <?= $r['qty'] === null ? 'disabled' : '' ?>></td>
     <td class="n"><?= $r['sold'] ?></td>
@@ -99,13 +101,22 @@ head('Stock', 'inventory', $u); ?>
 <?php endforeach ?></tbody></table></div>
 <div class="card gap"><div class="pair"><label class="f"><span>Why the numbers changed</span><select name="why"><?php foreach (WHY as $k => $w): ?><option value="<?= $k ?>"><?= $w ?></option><?php endforeach ?></select></label><?= field('Note (optional)', 'note', '', 'maxlength="120" placeholder="Bill 1043 from the workshop"') ?></div>
   <button class="btn red">Save stock</button></div>
+<input type="hidden" name="all" value="1">
 </form>
+<script>
+// send only the rows that were changed: a big shop has more boxes than the server accepts in one go
+document.getElementById('stock').addEventListener('submit', e => {
+  const off = []
+  for (const tr of e.target.querySelectorAll('.stocks tbody tr')) { const f = [...tr.querySelectorAll('input')]; if (f.every(i => i.value === i.defaultValue)) f.forEach(i => { if (!i.disabled) { i.disabled = true; off.push(i) } }) }
+  setTimeout(() => off.forEach(i => { i.disabled = false }))
+})
+</script>
 <?php endif ?>
 <h2 class="gap">History</h2>
 <?php if (!$history): ?><p class="none">No changes yet.</p><?php else: ?>
 <div class="scroll"><table><thead><tr><th>When</th><th>Product</th><th class="n">Change</th><th class="n">Left</th><th>Why</th></tr></thead><tbody><?php foreach ($history as $m): ?>
   <tr><td><small><?= when($m['at']) ?></small></td><td><?= h($m['name']) ?><br><small><?= h(($m['colour'] ?? $m['ckey']) . ($m['size'] !== '' ? ', size ' . $m['size'] : '')) ?></small></td>
     <td class="n"><b><?= $m['change'] > 0 ? '+' . $m['change'] : $m['change'] ?></b></td><td class="n"><?= $m['qty_after'] ?></td>
-    <td><?= h($m['why']) ?><?= $m['ref'] !== '' ? ' <a href="/admin/order.php?ref=' . h($m['ref']) . '">' . h($m['ref']) . '</a>' : '' ?><br><small><?= h($m['by_who']) ?></small></td></tr><?php endforeach ?></tbody></table></div>
+    <td><?= h($m['why']) ?><?= $m['ref'] !== '' ? ' ' . go('orders', '/admin/order.php?ref=' . $m['ref'], $m['ref']) : '' ?><br><small><?= h($m['by_who']) ?></small></td></tr><?php endforeach ?></tbody></table></div>
 <?php endif;
 foot();

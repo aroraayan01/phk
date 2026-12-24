@@ -9,6 +9,7 @@ $about = trim($p['says'] . ' Apna price bol, wallet se bargain kar.');
 $img = (string) qv('SELECT img FROM colours WHERE product_id = ? ORDER BY sort LIMIT 1', [$p['id']]);
 // Google only hears about real products that can be bought today
 $sell = !$p['sample'] && setting('shop_open') === '1';
+$r = q1("SELECT ROUND(AVG(stars), 1) avg, COUNT(*) n FROM reviews WHERE product_id = ? AND status = 'shown'", [$p['id']]);
 ?>
 <!doctype html>
 <html lang="en-IN">
@@ -23,7 +24,7 @@ $sell = !$p['sample'] && setting('shop_open') === '1';
 <meta property="og:image" content="<?= h($image) ?>"><meta property="og:image:type" content="image/jpeg"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
 <?php if ($sell): ?><script type="application/ld+json"><?= json_encode(['@context' => 'https://schema.org', '@type' => 'Product', 'name' => $p['name'], 'description' => $p['what'] . '. ' . $p['fits'], 'image' => 'https://pagalhaikya.com/' . $img, 'sku' => $p['slug'], 'brand' => ['@type' => 'Brand', 'name' => 'Pagal Hai Kya'],
-    'offers' => ['@type' => 'Offer', 'url' => $url, 'priceCurrency' => 'INR', 'price' => (int) $p['price'], 'availability' => 'https://schema.org/' . (any_stock((int) $p['id']) ? 'InStock' : 'OutOfStock')]], JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?></script><?php endif ?>
+    'offers' => ['@type' => 'Offer', 'url' => $url, 'priceCurrency' => 'INR', 'price' => (int) $p['price'], 'availability' => 'https://schema.org/' . (any_stock((int) $p['id']) ? 'InStock' : 'OutOfStock')]] + ($r['n'] ? ['aggregateRating' => ['@type' => 'AggregateRating', 'ratingValue' => (float) $r['avg'], 'reviewCount' => (int) $r['n']]] : []), JSON_UNESCAPED_UNICODE | JSON_HEX_TAG) ?></script><?php endif ?>
 
 <link rel="icon" href="img/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="img/brand/apple-touch-icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>

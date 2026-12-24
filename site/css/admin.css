@@ -104,3 +104,11 @@ form.inline{display:inline}
 .best{display:block}.best+.best{margin-top:2px}
 .up{color:#0d6b41}.down{color:var(--red)}
 @media(max-width:480px){.filters{grid-template-columns:1fr 1fr;gap:10px;padding:14px 12px}.filters input,.filters select{padding-inline:8px;font-size:16px}}
+/* returns, reviews, checklist */
+.take{display:flex;justify-content:space-between;align-items:center;gap:12px;margin:8px 0;font-weight:600}.take input{width:72px;min-height:42px;padding:7px 10px 5px;border:1px solid #a8979c;border-radius:10px;text-align:right}
+.step form,.card details form{margin-top:12px}.stars{color:var(--red);letter-spacing:.05em}
+.todo{background:#fff;border:1px solid var(--line);border-radius:16px;padding:6px 18px;margin-bottom:10px}.todo li{padding:10px 0 8px;border-top:1px solid var(--line);font-weight:600;display:flex;gap:12px}.todo li:first-child{border:0}
+.todo li::before{content:"";flex:none;width:20px;height:20px;border:2px solid var(--ink);border-radius:6px}.todo .ok{color:var(--soft)}.todo .ok::before{background:var(--mint);content:"✓";color:var(--ink);font-weight:800;line-height:18px;text-align:center}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+@media screen and (max-width:600px){.inv-top>*,.inv-to>*{flex:1 0 100%;text-align:left!important}}
+details.card form{margin-top:12px}

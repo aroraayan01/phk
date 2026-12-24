@@ -8,6 +8,7 @@ foreach (q('SELECT * FROM stock') as $s) $stock[$s['product_id']][$s['ckey']][$s
 $cats = q('SELECT * FROM categories WHERE active = 1 ORDER BY sort, id')->fetchAll();
 $slugOf = array_column($cats, 'slug', 'id');
 $names = []; $out = []; $in = [];
+$stars = q("SELECT product_id, ROUND(AVG(stars), 1) avg, COUNT(*) n FROM reviews WHERE status = 'shown' GROUP BY product_id")->fetchAll(PDO::FETCH_UNIQUE);
 foreach (q('SELECT p.*, (SELECT name FROM sellers WHERE id = p.seller_id) seller FROM products p WHERE ' . ON_SALE . ' ORDER BY p.sort, p.id') as $p) {
     $cs = $colours[$p['id']] ?? [];
     if (!$cs) continue;
@@ -17,7 +18,7 @@ foreach (q('SELECT p.*, (SELECT name FROM sellers WHERE id = p.seller_id) seller
     $out[] = ['id' => $p['slug'], 'name' => $p['name'], 'what' => $p['what'], 'price' => (int) $p['price'], 'floor' => (int) $p['floor'], 'bg' => $p['bg'], 'says' => $p['says'],
         'size' => $p['size'], 'fits' => $p['fits'], 'eyes' => json_decode($p['eyes']), 'sizes' => json_decode($p['sizes']), 'colours' => array_column($cs, 'ckey'),
         'photos' => array_column($cs, 'img', 'ckey'), 'flat' => array_column(array_filter($cs, fn($c) => $c['flat'] == 1), 'ckey'), 'photo' => array_column(array_filter($cs, fn($c) => $c['flat'] == 2), 'ckey'), 'stock' => (object) array_map(fn($x) => (object) $x, $stock[$p['id']] ?? []),
-        'by' => $p['seller'] ?? '', 'cat' => $cat];
+        'by' => $p['seller'] ?? '', 'cat' => $cat] + (isset($stars[$p['id']]) ? ['stars' => (float) $stars[$p['id']]['avg'], 'reviews' => (int) $stars[$p['id']]['n']] : []);
 }
 // a category shows only while something in it is on sale
 $categories = [];

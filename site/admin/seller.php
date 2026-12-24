@@ -69,7 +69,7 @@ head($s['name'], 'sellers', $u); ?>
   <?php ledger_table($ledger) ?>
   <h2 class="gap">Products</h2>
   <?php if (!$products): ?><p class="none">No products yet. They add them after signing in.</p><?php else: ?><ul class="log card"><?php foreach ($products as $p): ?>
-    <li class="person"><a class="go" href="/admin/product.php?id=<?= h($p['slug']) ?>"><?= h($p['name']) ?></a><span><?= rs((int) $p['price']) ?> · <?= $p['qty'] === null ? 'stock not counted' : (int) $p['qty'] . ' in stock' ?> <?= $p['review'] === 'pending' ? '<span class="pill new">To approve</span>' : ($p['review'] === 'refused' ? '<span class="pill cancelled">Sent back</span>' : ($p['active'] ? '' : '<span class="pill">Hidden</span>')) ?></span></li><?php endforeach ?></ul><?php endif ?>
+    <li class="person"><?= go('products', '/admin/product.php?id=' . $p['slug'], $p['name'], 'go') ?><span><?= rs((int) $p['price']) ?> · <?= $p['qty'] === null ? 'stock not counted' : (int) $p['qty'] . ' in stock' ?> <?= $p['review'] === 'pending' ? '<span class="pill new">To approve</span>' : ($p['review'] === 'refused' ? '<span class="pill cancelled">Sent back</span>' : ($p['active'] ? '' : '<span class="pill">Hidden</span>')) ?></span></li><?php endforeach ?></ul><?php endif ?>
   <form method="post" class="card gap"><h2>Details</h2><?= csrf_field() ?><input type="hidden" name="do" value="details">
     <div class="pair"><?= field('Shop name', 'name', $s['name'], 'required maxlength="60"', 'Shown on their products.') ?><?= field('Contact person', 'person', $s['person']) ?></div>
     <div class="pair"><?= field('Mobile', 'phone', $s['phone'], 'inputmode="tel"') ?><?= field('Email', 'email', $s['email'], 'type="email"', 'New orders are emailed here.') ?></div>

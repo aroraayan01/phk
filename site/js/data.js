@@ -6,6 +6,13 @@ export const img = (id, colour) => get(id).photos[colour]
 // the class a photo gets: 'photo' (a real photo, shown as a card), 'flat' (white background, blended in) or none (a cut-out)
 export const flat = (p, colour) => (p.photo?.includes(colour) ? 'photo' : p.flat.includes(colour) ? 'flat' : '')
 export const rs = n => '₹' + Math.round(n).toLocaleString('en-IN')
+// 4 stars out of 5 as text, with words for screen readers
+export const starsOf = n => `<span class="stars" role="img" aria-label="5 mein se ${n} star">${'★'.repeat(Math.round(n))}${'☆'.repeat(5 - Math.round(n))}</span>`
+// the orders placed on this device, newest first. They stay in this browser only.
+const MINE = 'phk.orders.v1'
+export const myOrders = () => { try { return JSON.parse(localStorage.getItem(MINE)) || [] } catch { return [] } }
+export const saveOrder = (ref, token) => { try { localStorage.setItem(MINE, JSON.stringify([{ ref, token, on: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) }, ...myOrders().filter(o => o.ref !== ref)].slice(0, 20))) } catch {} }
+export const forgetOrders = () => { try { localStorage.removeItem(MINE) } catch {} }
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
 // how many can be bought of one colour and size (9 at most in one order)
 export const left = (p, colour, size) => p.stock[colour]?.[size || ''] ?? 9
@@ -37,6 +44,6 @@ export const LINES = {
   checkout: 'Chal, hisaab/karte hain.', wrong: 'Arre, yeh toh/galat hai.', wait: 'Ruk,/likh raha hoon.', closed: 'Dukaan abhi/khuli nahi.',
   status: { new: 'Order mil gaya./Cash ready rakh.', confirmed: 'Pack ho/raha hai.', shipped: 'Nikal gaya./Raste mein hai.', delivered: 'Mil gaya na?/Mazaa kar.', cancelled: 'Cancel?/Dil tod diya.', returned: 'Wapas/aa gaya.', return_asked: 'Wapas bhej raha?/Theek hai.' },
   coupon: 'Coupon laga./Ab khush?', returning: 'Kya hua?/Bata.', sell: 'Tu bhi banata hai?/Aaja.', applied: 'Mil gaya./Call karenge.',
-  waiting: 'Pehla message/tujhe hi.', find: 'Order number/bata.', policy: { returns: 'Wapas?/Theek hai yaar.', shipping: 'Aa raha hoon./Raste mein hoon.', privacy: 'Tera raaz,/mera raaz.', terms: 'Padh le./Koi nahi padhta.', contact: 'Haan bol./Sun raha hoon.' }, empty: 'Dukaan khaali/hai. Kal aana.',
+  waiting: 'Pehla message/tujhe hi.', find: 'Order number/bata.', lost: 'Yahan toh/kuch nahi hai.', rate: 'Sach bol./Rounga nahi.', rated: 'Dil se/shukriya.', refused: 'Return nahi/ho paya.', policy: { returns: 'Wapas?/Theek hai yaar.', shipping: 'Aa raha hoon./Raste mein hoon.', privacy: 'Tera raaz,/mera raaz.', terms: 'Padh le./Koi nahi padhta.', contact: 'Haan bol./Sun raha hoon.' }, empty: 'Dukaan khaali/hai. Kal aana.',
   poke: ['Oye!', 'Gudgudi/hoti hai.', 'Haath/hata.', 'Bas kar/yaar.', 'MUMMY!', 'Ek baar aur/karke dikha.'],
 }

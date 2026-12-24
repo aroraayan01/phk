@@ -36,7 +36,7 @@ $ticks = fn(array $on) => implode('', array_map(fn($k, $a) => '<label class="che
 $roles = fn(string $r) => '<label class="f"><span>Role</span><select name="role" class="role"><option value="staff">Staff: only what is ticked</option><option value="owner"' . ($r === 'owner' ? ' selected' : '') . '>Owner: everything, including this page</option></select></label>';
 $people = q("SELECT * FROM users WHERE role <> 'seller' ORDER BY disabled, role = 'staff', name")->fetchAll();
 head('Team', 'team', $u); ?>
-<div class="top"><h1>Team</h1><a class="btn" href="/admin/activity.php">Activity log</a></div>
+<div class="top"><h1>Team</h1><div class="row"><a class="btn" href="/admin/backup.php">Backups</a><a class="btn" href="/admin/activity.php">Activity log</a></div></div>
 <p>Owners can open everything. Staff only see what is ticked for them. Seller logins are on each <a href="/admin/sellers.php">seller's page</a>.</p>
 <div class="cols">
 <section>

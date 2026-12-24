@@ -18,7 +18,7 @@ $sql = ' FROM visitors WHERE ' . implode(' AND ', $where);
 $sum = q1("SELECT COUNT(*) n, COUNT(DISTINCT NULLIF(ip, '')) ips, COALESCE(SUM(haggles > 0), 0) haggled, COALESCE(SUM(checkout), 0) checkout$sql", $args);
 $rows = q("SELECT *$sql ORDER BY seen_at DESC LIMIT $per OFFSET " . ($page - 1) * $per, $args)->fetchAll();
 $names = q('SELECT slug, name FROM products')->fetchAll(PDO::FETCH_KEY_PAIR);
-$last = ['home' => 'Home page', 'checkout' => 'Checkout', 'order' => 'Their order page', 'policy' => 'A policy page', 'sell' => 'Sell with us'];
+$last = ['home' => 'Home page', 'checkout' => 'Checkout', 'order' => 'Their order page', 'policy' => 'A policy page', 'category' => 'A category', 'sell' => 'Sell with us'];
 $dates = $pick !== '' ? ['range' => $pick] : ['from' => $from, 'to' => $to];
 $filters = array_filter(compact('ip', 'did', 'device', 'source'), fn($v) => $v !== '');
 $url = fn(array $x, bool $dated = true) => '?' . h(http_build_query(array_merge($dated ? $dates : [], $filters, $x)));

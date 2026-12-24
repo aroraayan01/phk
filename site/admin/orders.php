@@ -23,9 +23,9 @@ if (get('csv') === '1') {
     log_act($u, 'Downloaded orders' . ($status ? ' (' . STATUSES[$status] . ')' : '') . ($find !== '' ? " matching \"$find\"" : '') . ($from !== '' ? ", $from to $to" : ''));
     header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="orders-' . date('Y-m-d') . '.csv"');
     $f = fopen('php://output', 'w'); fwrite($f, "\xEF\xBB\xBF");
-    fputcsv($f, ['Order', 'Placed', 'Status', 'Test', 'Name', 'Phone', 'Email', 'Address', 'Landmark', 'City', 'State', 'Pincode', 'Items', 'Subtotal', 'Coupon', 'Discount', 'Delivery', 'Total', 'Payment', 'Courier', 'Tracking', 'Seller', 'Refunded'], ',', '"', '');
+    fputcsv($f, ['Order', 'Placed', 'Status', 'Test', 'Name', 'Phone', ...($sid ? [] : ['Email']), 'Address', 'Landmark', 'City', 'State', 'Pincode', 'Items', 'Subtotal', 'Coupon', 'Discount', 'Delivery', 'Total', 'Payment', 'Courier', 'Tracking', 'Seller', 'Refunded'], ',', '"', '');
     foreach (q(ORDER_ROW . $sql . ' ORDER BY o.id DESC', $args) as $o) {
-        $row = [$o['ref'], when($o['created_at'], 'Y-m-d H:i'), STATUSES[$o['status']], $o['test'] ? 'yes' : '', $o['name'], $o['phone'], $o['email'], $o['line'], $o['landmark'], $o['city'], $o['state'], $o['pincode'], $o['what'], $o['subtotal'], $o['coupon'], $o['discount'], $o['delivery'], $o['total'], PAYMENTS[$o['payment']], $o['courier'], $o['tracking'], $o['seller'] ?? '', $o['refund'] ?: ''];
+        $row = [$o['ref'], when($o['created_at'], 'Y-m-d H:i'), STATUSES[$o['status']], $o['test'] ? 'yes' : '', $o['name'], $o['phone'], ...($sid ? [] : [$o['email']]), $o['line'], $o['landmark'], $o['city'], $o['state'], $o['pincode'], $o['what'], $o['subtotal'], $o['coupon'], $o['discount'], $o['delivery'], $o['total'], PAYMENTS[$o['payment']], $o['courier'], $o['tracking'], $o['seller'] ?? '', $o['refund'] ?: ''];
         // a cell starting with = + - @ would run as a formula in Excel
         fputcsv($f, array_map(fn($c) => preg_match('/^[=+\-@\t\r]/', (string) $c) ? "'" . $c : $c, $row), ',', '"', '');
     }
