@@ -30,7 +30,7 @@ function db(): PDO
 }
 
 // To change the database later: raise SCHEMA and add the SQL under the new number.
-const SCHEMA = 6;
+const SCHEMA = 7;
 function migrate(PDO $pdo): void
 {
     if ((int) $pdo->query('PRAGMA user_version')->fetchColumn() >= SCHEMA) return;
@@ -43,6 +43,7 @@ function migrate(PDO $pdo): void
         if ($v < 4) { $pdo->exec((string) file_get_contents(__DIR__ . '/schema-4.sql')); categories_from_products($pdo); }
         if ($v < 5) $pdo->exec("ALTER TABLE visitors ADD COLUMN ip TEXT NOT NULL DEFAULT ''; CREATE INDEX visitors_day ON visitors (day)");   // blanked after IP_DAYS
         if ($v < 6) $pdo->exec((string) file_get_contents(__DIR__ . '/schema-6.sql'));   // reviews, part returns, invoices that keep what they said
+        if ($v < 7) $pdo->exec((string) file_get_contents(__DIR__ . '/schema-7.sql'));   // tracking steps, exchanges, help, customer logins, stock alerts
         $pdo->exec('PRAGMA user_version = ' . SCHEMA);
         $pdo->exec('COMMIT');
     } catch (Throwable $e) { $pdo->exec('ROLLBACK'); throw $e; }
@@ -182,7 +183,11 @@ function backup_db(bool $again = false): ?string
     } catch (Throwable $e) { error_log('phk backup: ' . $e->getMessage()); if (isset($tmp)) @unlink($tmp); return $e->getMessage(); }
 }
 // Once-a-day jobs. The first visitor of the day starts them, and so does opening the admin.
-function daily(): void { backup_db(); forget_visits(); }
+function daily(): void
+{
+    backup_db(); forget_visits(); send_alerts();
+    q("DELETE FROM login_codes WHERE at < datetime('now', '-1 day')"); q("DELETE FROM logins WHERE at < datetime('now', '-" . LOGIN_DAYS . " days')"); q("DELETE FROM stock_alerts WHERE at < datetime('now', '-180 days')");
+}
 function when(?string $utc, string $f = 'j M Y, g:i a'): string { return $utc ? date($f, strtotime($utc . ' UTC')) : ''; }
 function clip(string $s, int $max): string { return mb_substr(trim(preg_replace('/\s+/u', ' ', $s) ?? ''), 0, $max); }
 function rs(int $n): string   // Indian commas: 1,23,456
@@ -240,10 +245,14 @@ function stock_move(int $pid, string $ckey, string $size, int $change, string $w
     if ($change === 0) return (int) $now;
     q('UPDATE stock SET qty = qty + ? WHERE product_id = ? AND ckey = ? AND size = ?', [$change, $pid, $ckey, $size]);
     q('INSERT INTO stock_moves (product_id, ckey, size, change, qty_after, why, ref, by_who) VALUES (?,?,?,?,?,?,?,?)', [$pid, $ckey, $size, $change, (int) $now + $change, $why, $ref, $by]);
+    if ($change > 0) stock_is_back();
     return (int) $now + $change;
 }
+// Once per request, when stock was added: emails the people who were waiting for it.
+function stock_is_back(): void { static $set = false; if (!$set) { $set = true; register_shutdown_function(function () { try { if (function_exists('fastcgi_finish_request')) fastcgi_finish_request(); send_alerts(); } catch (Throwable $e) { error_log('phk alerts: ' . $e->getMessage()); } }); } }
 function stock_log(int $pid, string $ckey, string $size, int $change, int $after, string $why, string $ref = '', string $by = ''): void
 {
+    if ($change > 0) stock_is_back();
     if ($change) q('INSERT INTO stock_moves (product_id, ckey, size, change, qty_after, why, ref, by_who) VALUES (?,?,?,?,?,?,?,?)', [$pid, $ckey, $size, $change, $after, $why, $ref, $by]);
 }
 
@@ -261,7 +270,7 @@ function any_stock(int $id): bool
 /* ------------------------------------------------------------------- orders */
 
 const STATUSES = ['new' => 'New', 'confirmed' => 'Confirmed', 'shipped' => 'Shipped', 'delivered' => 'Delivered', 'return_asked' => 'Return asked', 'cancelled' => 'Cancelled', 'returned' => 'Returned'];
-const PAYMENTS = ['cod' => 'Cash on delivery'];
+const PAYMENTS = ['cod' => 'Cash on delivery', 'exchange' => 'Already paid (exchange)'];
 // where an order can go from each status: forward, or one step back to fix a mistake
 const MOVES = ['new' => ['confirmed', 'cancelled'], 'confirmed' => ['shipped', 'cancelled', 'new'], 'shipped' => ['delivered', 'returned', 'confirmed'],
     'delivered' => ['return_asked', 'returned', 'shipped'], 'return_asked' => ['returned', 'delivered'], 'cancelled' => [], 'returned' => []];
@@ -270,13 +279,13 @@ const SOLD = "status NOT IN ('cancelled', 'returned')";
 const RETURN_WHY = ['damaged' => 'Damaged or faulty', 'wrong' => 'Wrong item sent', 'size' => 'Size does not fit', 'mind' => 'Changed their mind'];
 
 // Moves an order and puts its stock back when it is cancelled (or returned in good shape). Returns an error or null.
-function move_order(int $id, string $to, string $by, string $note = '', bool $restock = true): ?string
+function move_order(int $id, string $to, string $by, string $note = '', bool $restock = true, string $kind = ''): ?string
 {
-    return transact(function () use ($id, $to, $by, $note, $restock) {
+    return transact(function () use ($id, $to, $by, $note, $restock, $kind) {
         $o = q1('SELECT status, ref FROM orders WHERE id = ?', [$id]);
         if (!$o || !isset(MOVES[$o['status']]) || !in_array($to, MOVES[$o['status']], true)) return 'That order has already moved on. Reload the page.';
         q('UPDATE orders SET status = ? WHERE id = ?', [$to, $id]);
-        q('INSERT INTO order_events (order_id, status, note, by_who) VALUES (?, ?, ?, ?)', [$id, $to, $note, $by]);
+        q('INSERT INTO order_events (order_id, status, kind, note, by_who) VALUES (?, ?, ?, ?, ?)', [$id, $to, $kind, $note, $by]);
         if ($to === 'cancelled' || ($to === 'returned' && $restock)) {
             foreach (q('SELECT product_id, ckey, size, qty FROM order_items WHERE order_id = ?', [$id])->fetchAll() as $i) {
                 if ($i['product_id'] !== null) stock_move((int) $i['product_id'], $i['ckey'], $i['size'], (int) $i['qty'], $to === 'cancelled' ? 'Order cancelled' : 'Returned', $o['ref'], $by);
@@ -292,13 +301,13 @@ function delivered_at(int $id): ?string
 }
 // Did we get the money? Cash on delivery is only paid when it is delivered, so a parcel nobody accepted has nothing to refund.
 function was_paid(array $o): bool { return $o['payment'] !== 'cod' || delivered_at((int) $o['id']) !== null; }
-function can_refund(array $o): bool { return !$o['test'] && in_array($o['status'], ['returned', 'return_asked', 'cancelled'], true) && was_paid($o); }
+function can_refund(array $o): bool { return !$o['test'] && in_array($o['status'], ['returned', 'return_asked', 'cancelled'], true) && $o['exchange_ref'] === '' && was_paid($o); }
 // What the returns policy promises: the delivery charge comes back only when the item was damaged or wrong.
 function refund_due(array $o): int { return (int) $o['total'] - (in_array($o['return_reason'], ['mind', 'size'], true) ? (int) $o['delivery'] : 0); }
 // Why the shop said no to a return, or null if it didn't.
 function return_refused(int $id): ?string
 {
-    $e = q1("SELECT note FROM order_events WHERE order_id = ? AND status = 'delivered' AND id > (SELECT MIN(id) FROM order_events WHERE order_id = ? AND status = 'return_asked') ORDER BY id DESC LIMIT 1", [$id, $id]);
+    $e = q1("SELECT note FROM order_events WHERE order_id = ? AND status = 'delivered' AND kind = '' AND id > (SELECT MIN(id) FROM order_events WHERE order_id = ? AND status = 'return_asked') ORDER BY id DESC LIMIT 1", [$id, $id]);
     return $e ? $e['note'] : null;
 }
 function new_ref(): string
@@ -325,17 +334,17 @@ function split_order(int $id, array $take, string $by): ?int
         if (!$stay) return $id;
         $off = (int) floor($o['discount'] * $worth / max(1, (int) $o['subtotal'])); $basket = $o['basket'] ?: $o['once'];
         $new = array_merge($o, ['ref' => new_ref(), 'token' => bin2hex(random_bytes(16)), 'once' => 'part-' . bin2hex(random_bytes(12)), 'basket' => $basket, 'subtotal' => $worth, 'discount' => $off, 'delivery' => 0, 'total' => $worth - $off,
-            'note' => '', 'refund' => 0, 'refund_note' => '', 'refunded_on' => '', 'split_from' => $o['split_from'] ?: $o['ref']]);
+            'note' => '', 'exchange_of' => '', 'refund' => 0, 'refund_note' => '', 'refunded_on' => '', 'split_from' => $o['split_from'] ?: $o['ref']]);
         unset($new['id']);
         q('INSERT INTO orders (' . implode(', ', array_keys($new)) . ') VALUES (' . implode(', ', array_fill(0, count($new), '?')) . ')', array_values($new)); $to = (int) db()->lastInsertId();
         q('UPDATE orders SET basket = ?, subtotal = subtotal - ?, discount = discount - ?, total = total - ? WHERE id = ?', [$basket, $worth, $off, $worth - $off, $id]);
-        q('INSERT INTO order_events (order_id, status, note, by_who, at) SELECT ?, status, note, by_who, at FROM order_events WHERE order_id = ? ORDER BY id', [$to, $id]);
+        q('INSERT INTO order_events (order_id, status, kind, note, by_who, at) SELECT ?, status, kind, note, by_who, at FROM order_events WHERE order_id = ? ORDER BY id', [$to, $id]);
         foreach ($items as $i) if ($i['go']) {
             $fee = (int) round($i['fee'] * $i['go'] / $i['qty']); $row = array_merge($i, ['order_id' => $to, 'qty' => $i['go'], 'fee' => $fee]); unset($row['id'], $row['go']);
             q('INSERT INTO order_items (' . implode(', ', array_keys($row)) . ') VALUES (' . implode(', ', array_fill(0, count($row), '?')) . ')', array_values($row));
             if ($i['go'] === (int) $i['qty']) q('DELETE FROM order_items WHERE id = ?', [$i['id']]); else q('UPDATE order_items SET qty = qty - ?, fee = fee - ? WHERE id = ?', [$i['go'], $fee, $i['id']]);
         }
-        q("INSERT INTO order_events (order_id, status, note, by_who) VALUES (?, ?, ?, ?)", [$id, $o['status'], "$pieces " . ($pieces === 1 ? 'piece' : 'pieces') . " moved to {$new['ref']} for a return", $by]);
+        q("INSERT INTO order_events (order_id, status, kind, note, by_who) VALUES (?, ?, 'note', ?, ?)", [$id, $o['status'], "$pieces " . ($pieces === 1 ? 'piece' : 'pieces') . " moved to {$new['ref']} for a return", $by]);
         return $to;
     });
 }
@@ -344,10 +353,10 @@ function tell_customer(array $o, string $to, string $note = ''): void
 {
     $days = max(1, (int) setting('refund_days'));
     [$head, $text] = match ($to) {
-        'shipped' => ["Order {$o['ref']} nikal gaya", 'tera order raste mein hai.' . ($o['tracking'] !== '' ? "\n\n{$o['courier']} tracking number: {$o['tracking']}" : '')],
+        'shipped' => ["Order {$o['ref']} nikal gaya", 'tera order raste mein hai.' . ($o['tracking'] !== '' ? "\n\n{$o['courier']} tracking number: {$o['tracking']}" : '') . (($l = courier_link($o)) !== '' ? "\n$l" : '') . ($o['eta'] !== '' ? "\n\n" . date('j M', strtotime($o['eta'])) . ' tak pahunch jana chahiye.' : '')],
         'delivered' => ["Order {$o['ref']} pahunch gaya", 'order mil gaya na? Kaisa laga, order page pe bata de. Bill bhi wahin hai.'],
-        'cancelled' => ["Order {$o['ref']} cancel ho gaya", "tera order humne cancel kar diya hai" . ($note !== '' ? ": $note" : '.') . ($o['payment'] === 'cod' ? "\n\nCash on delivery tha, toh tujhe kuch nahi dena." : '')],
-        'returned' => was_paid($o) ? ["Return mil gaya, {$o['ref']}", "tera return humein mil gaya. Refund $days working days mein aa jayega."] : ['', ''],
+        'cancelled' => ["Order {$o['ref']} cancel ho gaya", "tera order humne cancel kar diya hai" . ($note !== '' ? ": $note" : '.') . (!was_paid($o) ? "\n\nCash on delivery tha, toh tujhe kuch nahi dena." : "\n\nTere paise $days working days mein wapas aa jayenge.")],
+        'returned' => was_paid($o) ? ["Return mil gaya, {$o['ref']}", $o['want'] === 'exchange' ? 'tera return humein mil gaya. Ab naya wala bhejte hain.' : "tera return humein mil gaya. Refund " . (refund_by($o) !== '' ? date('j M', strtotime(refund_by($o))) . ' tak' : "$days working days mein") . ' aa jayega.' . ($o['refund_to'] === '' ? "\n\nUPI ID nahi di hai. Order page pe daal de, paise wahin aayenge." : '')] : ['', ''],
         default => ['', ''],
     };
     if ($head !== '') send_mail($o['email'], $head, "{$o['name']}, $text\n\nhttps://pagalhaikya.com/order.html?t={$o['token']}\n\nPagal Hai Kya?\n");
@@ -356,7 +365,7 @@ function tell_customer(array $o, string $to, string $note = ''): void
 function wa_text(array $o): string
 {
     return "Hi {$o['name']}, Pagal Hai Kya se. Tera order {$o['ref']}, " . match ($o['status']) {
-        'new' => 'total ' . rs((int) $o['total']) . ', cash on delivery. Confirm karun?', 'confirmed' => 'pack ho raha hai.', 'shipped' => 'nikal gaya hai.' . ($o['tracking'] !== '' ? " {$o['courier']} {$o['tracking']}." : '') . ' Cash ready rakhna: ' . rs((int) $o['total']) . '.',
+        'new' => 'total ' . rs((int) $o['total']) . ', cash on delivery. Confirm karun?', 'confirmed' => 'pack ho raha hai.', 'shipped' => 'nikal gaya hai.' . ($o['tracking'] !== '' ? " {$o['courier']} {$o['tracking']}." : '') . ($o['payment'] === 'cod' ? ' Cash ready rakhna: ' . rs((int) $o['total']) . '.' : ''),
         'delivered' => 'pahunch gaya na? Kaisa laga?', 'return_asked' => 'ka return tune maanga hai. Uske baare mein baat karni thi.', 'cancelled' => 'cancel ho gaya hai.', 'returned' => 'wapas aa gaya hai.' };
 }
 // Which return reasons the customer can pick now. Empty: no return possible.
@@ -507,3 +516,4 @@ function save_photo(string $tmp, int $size): array
     if (!imagewebp($out, "$dir/$name", 86)) throw new RuntimeException('The photo could not be saved.');
     return ["uploads/$name", $kind];
 }
+require __DIR__ . '/journey.php';

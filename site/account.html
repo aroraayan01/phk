@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en-IN">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Mera khaata | Pagal Hai Kya?</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="img/favicon.svg" type="image/svg+xml"><link rel="apple-touch-icon" href="img/brand/apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anek+Latin:wdth,wght@75..125,100..800&family=Anek+Devanagari:wght@800&display=swap">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<header id="top"></header>
+<main class="desk">
+  <section class="talk sky"><p class="words" aria-live="polite"></p><canvas role="img" aria-label="A leather wallet with googly eyes, talking"></canvas></section>
+  <section class="paper">
+    <form id="mail" hidden novalidate>
+      <h1>Mera khaata</h1>
+      <p class="lead">Password nahi chahiye. Email de, code bhejta hoon.</p>
+      <label>Email<input name="email" type="email" autocomplete="email" maxlength="120" required></label>
+      <p class="problem" role="alert"></p>
+      <button class="btn red place">Code bhej</button>
+      <p class="agree">Wahi email daal jo order mein diya tha. Us email ke saare order yahan dikhenge. Email nahi diya tha? <a href="order.html">Order number se dekh</a>.</p>
+    </form>
+    <form id="code" hidden novalidate>
+      <h1>Code daal</h1>
+      <p class="lead">6 number ka code <b class="to-mail"></b> pe gaya hai. Spam bhi dekh le.</p>
+      <label>Code<input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" required></label>
+      <p class="problem" role="alert"></p>
+      <button class="btn red place">Andar aa</button>
+      <p class="after"><button type="button" class="link other">Doosra email</button></p>
+    </form>
+    <div id="me" hidden></div>
+  </section>
+</main>
+<footer id="foot"></footer>
+<script type="module" src="js/account.js"></script>
+</body>
+</html>

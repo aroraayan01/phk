@@ -34,7 +34,12 @@ function invoice(array $o): array
     return ['number' => $row['number'], 'at' => $row['at']] + json_decode($row['data'], true);
 }
 // A part taken out for a return is on the invoice of the order it came from.
-function invoiced_order(array $o): array { return $o['split_from'] !== '' ? q1('SELECT * FROM orders WHERE ref = ?', [$o['split_from']]) ?? $o : $o; }
+// (a replacement sent in an exchange is on the bill of what it replaced)
+function invoiced_order(array $o): array
+{
+    for ($i = 0; $i < 20 && ($up = $o['split_from'] ?: $o['exchange_of']) !== ''; $i++) { $from = q1('SELECT * FROM orders WHERE ref = ?', [$up]); if (!$from) break; $o = $from; }
+    return $o;
+}
 
 function money(float $n): string
 {

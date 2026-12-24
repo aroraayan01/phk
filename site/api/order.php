@@ -78,8 +78,8 @@ try {
             $goff = ++$k === count($groups) ? $left : (int) floor($off * $gsub / max(1, $sub)); $left -= $goff;
             $gfee = $k === 1 ? $fee : 0;
             $ref = new_ref(); $token = bin2hex(random_bytes(16));
-            q('INSERT INTO orders (ref, token, once, basket, seller_id, name, phone, email, line, landmark, city, state, pincode, subtotal, coupon, discount, delivery, total, test, ip) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-                [$ref, $token, $k === 1 ? $once : "$once-$k", $once, $seller ?: null, $a['name'], $a['phone'], $a['email'], $a['line'], $a['landmark'], $a['city'], $a['state'], $a['pincode'], $gsub, $off ? $code : '', $goff, $gfee, $gsub - $goff + $gfee, (int) $test, ip()]);
+            q('INSERT INTO orders (ref, token, once, basket, seller_id, name, phone, email, line, landmark, city, state, pincode, subtotal, coupon, discount, delivery, total, test, ip, eta) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
+                [$ref, $token, $k === 1 ? $once : "$once-$k", $once, $seller ?: null, $a['name'], $a['phone'], $a['email'], $a['line'], $a['landmark'], $a['city'], $a['state'], $a['pincode'], $gsub, $off ? $code : '', $goff, $gfee, $gsub - $goff + $gfee, (int) $test, ip(), eta_now()]);
             $id = (int) db()->lastInsertId();
             foreach ($rows as $r) q('INSERT INTO order_items (order_id, product_id, name, what, ckey, colour, size, img, qty, list_price, unit_price, fee, gst, hsn, sku) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [$id, ...$r]);
             q("INSERT INTO order_events (order_id, status, by_who) VALUES (?, 'new', 'Customer')", [$id]);
@@ -94,7 +94,7 @@ try {
 if (isset($made['again'])) json_out($made['again'] + ['parcels' => (int) qv('SELECT COUNT(*) FROM orders WHERE basket = ?', [$once])]);
 note_attempt('order');
 
-$site = 'https://pagalhaikya.com'; $tag = $test ? '[Test] ' : '';
+$eta = eta_now(); $site = 'https://pagalhaikya.com'; $tag = $test ? '[Test] ' : '';
 $list = fn(array $o) => implode("\n", array_map(fn($i) => "- {$i[1]}, {$i[4]}" . ($i[5] !== '' ? ", size {$i[5]}" : '') . " x {$i[7]}: " . rs($i[9] * $i[7]), $o['rows']))
     . ($o['discount'] ? "\nCoupon: -" . rs($o['discount']) : '') . ($o['delivery'] ? "\nDelivery: " . rs($o['delivery']) : '') . "\nTotal: " . rs($o['total']) . ' (cash on delivery)';
 $to = "{$a['name']}, {$a['phone']}\n{$a['line']}" . ($a['landmark'] !== '' ? ", near {$a['landmark']}" : '') . "\n{$a['city']}, {$a['state']} {$a['pincode']}";
@@ -105,7 +105,7 @@ foreach ($made['orders'] as $o) {
 }
 $all = $made['orders'];
 send_mail($a['email'], "Order {$all[0]['ref']} mil gaya", "{$a['name']}, tera order mil gaya." . (count($all) > 1 ? ' Yeh ' . count($all) . ' parcel mein aayega.' : '') . "\n\n"
-    . implode("\n\n", array_map(fn($o) => (count($all) > 1 ? "Parcel {$o['ref']}\n" : '') . $list($o) . "\nDekh: $site/order.html?t={$o['token']}", $all)) . "\n\nPagal Hai Kya?\n");
+    . implode("\n\n", array_map(fn($o) => (count($all) > 1 ? "Parcel {$o['ref']}\n" : '') . $list($o) . ($eta !== '' ? "\n" . date('j M', strtotime($eta)) . ' tak pahunch jana chahiye.' : '') . "\nDekh: $site/order.html?t={$o['token']}", $all)) . "\n\nPagal Hai Kya?\n");
 // stock that just dropped to its low number
 $low = [];
 foreach ($made['taken'] as [$pid, $ck, $sz, $qty, $after]) {

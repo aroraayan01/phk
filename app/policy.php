@@ -50,9 +50,11 @@ $names = ['returns' => 'Returns and refunds', 'shipping' => 'Shipping', 'privacy
 <ul><li>It must be unused, with its original packing.</li><li><?= setting('return_courier') === 'us' ? 'We pay for the return courier.' : 'You pay for the return courier.' ?></li><?= $fee ? '<li>The delivery charge you paid on the order is not refunded.</li>' : '' ?></ul>
 <?php else: ?><p>We do not take items back for a change of mind. Please check the size and colour before you order.</p><?php endif ?>
 <h2>How to return something</h2>
-<p>Open <a href="order.html">your order page</a> and press "Return karna hai?". You can choose which items to send back. Or message <?= $wa ?> or write to <?= $mail ?> with your order number and the reason. We will tell you where to send it or arrange a pickup. Please don't send anything back before you hear from us.</p>
+<p>Open <a href="order.html">your order page</a> and press "Return ya badalna hai?". You can choose which items to send back, and whether you want the money or another colour or size of the same thing. Or message <?= $wa ?> or write to <?= $mail ?> with your order number and the reason. We will tell you where to send it or arrange a pickup. Please don't send anything back before you hear from us.</p>
+<h2>Exchanges</h2>
+<p>An exchange costs the same as what you bought, even if you bargained. We send the new one after the old one reaches us. If that colour or size has sold out by then, you get your money back.</p>
 <h2>When you get the money</h2>
-<p>We check the item when it reaches us and send the refund within <?= $d($refund, 'working day') ?> of that. You paid in cash, so we refund by UPI or bank transfer to an account you choose.</p>
+<p>We check the item when it reaches us and send the refund within <?= $d($refund, 'working day') ?> of that. You paid in cash, so we refund by UPI or bank transfer to an account you choose. Your order page shows the date we promised and, once it is sent, the amount and the reference.</p>
 
 <?php elseif ($page === 'shipping'): ?>
 <h2>Where we deliver</h2>
@@ -62,7 +64,7 @@ $names = ['returns' => 'Returns and refunds', 'shipping' => 'Shipping', 'privacy
 <h2>How long it takes</h2>
 <p>Orders usually arrive within <?= $v('delivery_days', 'Delivery time') ?> working days. If yours is going to be late, we will message you.</p>
 <h2>Tracking</h2>
-<p>When your order ships, the courier name and tracking number appear on <a href="order.html">your order page</a>. You need your order number and mobile number to open it.</p>
+<p>When your order ships, the courier name and tracking number appear on <a href="order.html">your order page</a>, with the day it should arrive. You need your order number and mobile number to open it. If you gave your email, you can also see all your orders in <a href="account.html">your account</a>.</p>
 <h2>Cash on delivery</h2>
 <p>Pay the courier in cash when the parcel arrives. If nobody is home or the courier can't reach you, the parcel comes back to us and we cancel the order.</p>
 <h2>Parcel looks damaged?</h2>
@@ -74,6 +76,9 @@ $names = ['returns' => 'Returns and refunds', 'shipping' => 'Shipping', 'privacy
 <ul><li><b>When you order:</b> your name, mobile number, delivery address, what you bought and, if you add it, your email.</li>
 <li><b>If you join the opening list:</b> your mobile number and what is in your bag. We use it once, to tell you the shop is open, then delete the list.</li>
 <li><b>If you ask to return something:</b> the reason, and the UPI ID you give us for the refund.</li>
+<li><b>If you ask for help:</b> your name, mobile number, email if you add it, and what you write to us.</li>
+<li><b>If you ask to hear when something is back in stock:</b> your email address. We write once, then delete it. If it does not come back, we delete it after 180 days.</li>
+<li><b>If you open your account:</b> your email address, to send you a code and show the orders placed with it. There is no password.</li>
 <li><b>If you review something you bought:</b> your stars and your words. We show them on the product page with your first name and city.</li>
 <li><b>Automatically:</b> your internet (IP) address, which we save with your order and use to block misuse.</li>
 <li><b>While you look around:</b> a random number your browser keeps, the page you are on, which products you open, how much is in your bag, the site you came from, the kind of device, and your IP address. We use it to count visitors, see which products people like and spot misuse. We do not put your name with it. We delete the IP address after <?= IP_DAYS ?> days and the rest after <?= VISIT_DAYS ?> days.</li></ul>
@@ -88,7 +93,7 @@ $names = ['returns' => 'Returns and refunds', 'shipping' => 'Shipping', 'privacy
 <li>If you message us on WhatsApp, WhatsApp's own privacy policy applies.</li>
 <li>Government bodies, when the law requires it.</li></ul>
 <h2>What stays on your phone or computer</h2>
-<p>Your bag, your bargains, the address from your last order, links to the orders you placed from this device and the random visit number are saved in your own browser. Clear your browser data for this site to remove them. We do not use advertising or tracking cookies.</p>
+<p>Your bag, your bargains, the address from your last order, links to the orders you placed from this device, the things you liked or opened last and the random visit number are saved in your own browser. If you open your account, a cookie keeps you signed in for up to <?= LOGIN_DAYS ?> days. Clear your browser data for this site to remove them. We do not use advertising or tracking cookies.</p>
 <h2>How long we keep it</h2>
 <p>We keep order records for as long as Indian tax law requires, then delete them.</p>
 <h2>Your choices</h2>
@@ -111,10 +116,10 @@ $names = ['returns' => 'Returns and refunds', 'shipping' => 'Shipping', 'privacy
 <p>Talk to us first through the <a href="contact.php">contact page</a>. Indian law applies to these terms, and nothing here takes away your rights under the Consumer Protection Act, 2019.</p>
 
 <?php else: ?>
-<p>For anything about an order, send us your order number and we can find it faster.</p>
+<p>The quickest way is the <a href="help.php">help page</a>. Your request gets a number and we answer there. For anything about an order, send us your order number and we can find it faster.</p>
 <dl><div><dt>WhatsApp</dt><dd><?= $wa ?></dd></div><div><dt>Email</dt><dd><?= $mail ?></dd></div><div><dt>Business</dt><dd><?= $shop ?></dd></div><div><dt>Address</dt><dd><?= $address ?></dd></div><?= setting('gstin') !== '' ? '<div><dt>GSTIN</dt><dd>' . h(setting('gstin')) . '</dd></div>' : '' ?></dl>
 <h2>Complaints</h2>
-<p>If we haven't sorted out your problem, write to our grievance officer with your order number. You will get a reply confirming your complaint within 48 hours, and we will resolve it within one month.</p>
+<p>If we haven't sorted out your problem, write to our grievance officer with your order number, or choose "Shikayat" on the <a href="help.php">help page</a> to get a complaint number. You will get a reply confirming your complaint within 48 hours, and we will resolve it within one month.</p>
 <dl><div><dt>Name</dt><dd><?= $officer ?></dd></div><div><dt>Title</dt><dd><?= $role ?></dd></div><div><dt>Email</dt><dd><?= $mail ?></dd></div><div><dt>Phone</dt><dd><?= $wa ?></dd></div></dl>
 <?php endif ?>
   </div></section>

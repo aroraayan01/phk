@@ -7,7 +7,7 @@ if (get('id') !== '' && (!$p || ($sid && (int) $p['seller_id'] !== $sid))) { fla
 $seller = $p && $p['seller_id'] ? q1('SELECT id, name, status FROM sellers WHERE id = ?', [$p['seller_id']]) : null;
 $link = fn($slug) => '/admin/product.php?id=' . rawurlencode($slug);
 // what the team checks before a seller's change goes live
-$look = fn(array $x, array $cs) => hash('sha256', json_encode([(int) ($x['category_id'] ?? 0), $x['name'], $x['what'], (int) $x['price'], (int) $x['floor'], $x['says'], $x['size'], $x['fits'], $x['sizes'], $x['bg'], $x['eyes'], array_map(fn($c) => [$c['name'], $c['hex'], $c['img']], $cs)]));
+$look = fn(array $x, array $cs, array $more) => hash('sha256', json_encode([(int) ($x['category_id'] ?? 0), $x['name'], $x['what'], (int) $x['price'], (int) $x['floor'], $x['says'], $x['size'], $x['fits'], $x['sizes'], $x['bg'], $x['eyes'], array_map(fn($c) => [$c['name'], $c['hex'], $c['img']], $cs), $x['origin'], $more]));
 
 if (is_post() && $p && !$sid && in_array(post('do'), ['approve', 'refuse'], true)) {
     $ok = post('do') === 'approve'; $note = clip(post('review_note'), 300);
@@ -20,10 +20,11 @@ if (is_post() && $p && !$sid && in_array(post('do'), ['approve', 'refuse'], true
 $slug = fn(string $s) => trim(preg_replace('/[^a-z0-9]+/', '-', strtolower($s)) ?? '', '-') ?: 'item';
 
 // what the form shows: the saved product, or what was just typed if something was wrong
-$v = $p ?? ['name' => '', 'what' => '', 'price' => '', 'floor' => '', 'bg' => 'sky', 'says' => '', 'size' => '', 'fits' => '', 'eyes' => '[0.4,0.3,0.55,0.3,0.06]', 'sizes' => '[]', 'active' => 1, 'category_id' => qv('SELECT id FROM categories WHERE slug = ?', [get('cat')]) ?: null, 'cost' => 0, 'hsn' => '4202', 'gst' => ''];
+$v = $p ?? ['name' => '', 'what' => '', 'price' => '', 'floor' => '', 'bg' => 'sky', 'says' => '', 'size' => '', 'fits' => '', 'eyes' => '[0.4,0.3,0.55,0.3,0.06]', 'sizes' => '[]', 'active' => 1, 'category_id' => qv('SELECT id FROM categories WHERE slug = ?', [get('cat')]) ?: null, 'cost' => 0, 'hsn' => '4202', 'gst' => '', 'origin' => 'India'];
 $v['sizes'] = implode(', ', json_decode($v['sizes'], true) ?: []);
 $colours = $p ? q('SELECT * FROM colours WHERE product_id = ? ORDER BY sort, rowid', [$p['id']])->fetchAll() : []; $stock = [];
-$before = $p ? $look($v, $colours) : '';
+$more = $p ? q('SELECT id, img, flat FROM photos WHERE product_id = ? ORDER BY sort, id', [$p['id']])->fetchAll() : [];
+$before = $p ? $look($v, $colours, array_column($more, 'img')) : '';
 if ($p) foreach (q('SELECT * FROM stock WHERE product_id = ?', [$p['id']]) as $s) $stock[$s['ckey']][$s['size']] = $s['qty'];
 foreach ($colours as &$c) $c['stock'] = (object) ($stock[$c['ckey']] ?? []);
 unset($c);
@@ -36,7 +37,7 @@ if (is_post() && post('do') === 'delete' && $p) {
     log_act($u, "Deleted {$p['name']}"); flash($p['name'] . ' deleted. Old orders keep their copy.'); redirect('/admin/products.php');
 }
 if (is_post()) {
-    foreach (['name' => 40, 'what' => 60, 'says' => 80, 'size' => 80, 'fits' => 120] as $k => $max) $v[$k] = clip(post($k), $max);
+    foreach (['name' => 40, 'what' => 60, 'says' => 80, 'size' => 80, 'fits' => 120, 'origin' => 40] as $k => $max) $v[$k] = clip(post($k), $max);
     $v['price'] = (int) preg_replace('/\D/', '', post('price')); $v['floor'] = (int) preg_replace('/\D/', '', post('floor')); $v['bg'] = isset(TILES[post('bg')]) ? post('bg') : 'sky'; $v['active'] = (int) (post('active') === '1');
     if (!$sid) $v['cost'] = (int) preg_replace('/\D/', '', post('cost'));
     $v['hsn'] = substr((string) preg_replace('/\D/', '', post('hsn')), 0, 8); $v['gst'] = gst_rate(post('gst'));
@@ -68,19 +69,30 @@ if (is_post()) {
         $c['stock'] = (object) $c['stock']; $c['was'] = (object) $c['was']; $colours[] = $c;
     }
     if (!$colours) $errors[] = 'Add at least one colour with a photo.';
+    // extra photos: the ones kept, then the new ones. Already uploaded ones survive a mistake in another box.
+    $drop = is_array($_POST['drop'] ?? null) ? $_POST['drop'] : []; $have = array_column($more, null, 'img'); $keep = [];
+    foreach (is_array($_POST['more'] ?? null) ? $_POST['more'] : [] as $src) if (is_string($src) && !in_array($src, $drop, true) && (isset($have[$src]) || (preg_match('#^uploads/[a-f0-9]{20}\.webp$#', $src) && is_file(ROOT . '/site/' . $src)))) $keep[$src] = ['img' => $src, 'flat' => $have[$src]['flat'] ?? 2];
+    foreach (is_array($_FILES['extra']['error'] ?? null) ? $_FILES['extra']['error'] : [] as $n => $err) {
+        if ($err === UPLOAD_ERR_NO_FILE) continue;
+        if (count($keep) >= 8) { $errors[] = 'Eight more photos is the most. Remove one first.'; break; }
+        if ($err !== UPLOAD_ERR_OK) { $errors[] = 'One of the extra photos did not upload. It may be too large.'; continue; }
+        try { [$src, $flat] = save_photo($_FILES['extra']['tmp_name'][$n], (int) $_FILES['extra']['size'][$n]); $keep[$src] = ['img' => $src, 'flat' => (int) $flat]; } catch (RuntimeException $x) { $errors[] = $x->getMessage(); }
+    }
+    $more = array_values($keep);
 
     if (!$errors) {
         // a seller's new product, or a change customers would notice, waits for the team; stock alone does not
         $review = $p ? $p['review'] : ''; $note = $p ? $p['review_note'] : '';
-        if ($sid && (!$p || $look($v, $colours) !== $before || $review === 'refused')) { $review = 'pending'; $note = ''; }
+        if ($sid && (!$p || $look($v, $colours, array_column($more, 'img')) !== $before || $review === 'refused')) { $review = 'pending'; $note = ''; }
         $v['sizes'] = json_encode($sizes, JSON_UNESCAPED_UNICODE);
-        $to = transact(function () use ($p, $v, $sizes, $colours, $slug, $sid, $review, $note, $u) {
-            $vals = [$v['name'], $v['what'], $v['price'], $v['floor'], $v['bg'], $v['says'], $v['size'], $v['fits'], $v['eyes'], $v['sizes'], $v['active'], (int) $v['cost'], $v['hsn'] ?: '4202', $v['gst'], $review, $note, $v['category_id']];
-            if ($p) { $id = (int) $p['id']; $s = $p['slug']; q('UPDATE products SET name=?, what=?, price=?, floor=?, bg=?, says=?, size=?, fits=?, eyes=?, sizes=?, active=?, cost=?, hsn=?, gst=?, review=?, review_note=?, category_id=?, sample=0 WHERE id=?', [...$vals, $id]); }
+        $to = transact(function () use ($p, $v, $sizes, $colours, $more, $slug, $sid, $review, $note, $u) {
+            $vals = [$v['name'], $v['what'], $v['price'], $v['floor'], $v['bg'], $v['says'], $v['size'], $v['fits'], $v['eyes'], $v['sizes'], $v['active'], (int) $v['cost'], $v['hsn'] ?: '4202', $v['gst'], $review, $note, $v['category_id'], $v['origin']];
+            if ($p) { $id = (int) $p['id']; $s = $p['slug']; q('UPDATE products SET name=?, what=?, price=?, floor=?, bg=?, says=?, size=?, fits=?, eyes=?, sizes=?, active=?, cost=?, hsn=?, gst=?, review=?, review_note=?, category_id=?, origin=?, sample=0 WHERE id=?', [...$vals, $id]); }
             else {
                 $s = $base = $slug($v['name']); $n = 2; while (qv('SELECT 1 FROM products WHERE slug = ?', [$s])) $s = $base . '-' . $n++;
-                q('INSERT INTO products (name, what, price, floor, bg, says, size, fits, eyes, sizes, active, cost, hsn, gst, review, review_note, category_id, seller_id, slug, sort) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, (SELECT COALESCE(MAX(sort), -1) + 1 FROM products))', [...$vals, $sid, $s]); $id = (int) db()->lastInsertId();
+                q('INSERT INTO products (name, what, price, floor, bg, says, size, fits, eyes, sizes, active, cost, hsn, gst, review, review_note, category_id, origin, seller_id, slug, sort) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, (SELECT COALESCE(MAX(sort), -1) + 1 FROM products))', [...$vals, $sid, $s]); $id = (int) db()->lastInsertId();
             }
+            q('DELETE FROM photos WHERE product_id = ?', [$id]); foreach ($more as $n => $m) q('INSERT INTO photos (product_id, img, flat, sort) VALUES (?, ?, ?, ?)', [$id, $m['img'], $m['flat'], $n]);
             $now = []; foreach (q('SELECT * FROM stock WHERE product_id = ?', [$id])->fetchAll() as $s2) $now[$s2['ckey']][$s2['size']] = $s2;
             q('DELETE FROM colours WHERE product_id = ?', [$id]); q('DELETE FROM stock WHERE product_id = ?', [$id]);
             foreach ($colours as $n => $c) {
@@ -123,6 +135,7 @@ head($p ? $p['name'] : 'Add a product', 'products', $u); ?>
       <div class="pair"><?= field('Price (₹)', 'price', $v['price'], 'inputmode="numeric" required') ?><?= field('Lowest price (₹)', 'floor', $v['floor'], 'inputmode="numeric" required', 'The wallet never goes below this.') ?></div>
       <?= field('Its line', 'says', $v['says'], 'maxlength="80" placeholder="Khaali bhi accha lagta hoon."', 'What the product says about itself in the shop.') ?>
       <div class="pair"><?= field('Measurements', 'size', $v['size'], 'maxlength="80" placeholder="11 x 9.4 cm"') ?><?= field('Fits', 'fits', $v['fits'], 'maxlength="120" placeholder="8 cards, notes"') ?></div>
+      <?= field('Made in', 'origin', $v['origin'], 'maxlength="40" placeholder="India"', 'Indian law asks online shops to show the country a product was made in.') ?>
       <?= field('Sizes to choose from', 'sizes', $v['sizes'], 'placeholder="30, 32, 34"', 'Only for things like belts. Separate with commas, or leave empty.') ?>
       <div class="pair"><?= field('HSN code', 'hsn', $v['hsn'], 'inputmode="numeric" maxlength="8"', '4202 covers wallets, bags and cases. 4203 covers belts.') ?><?= field('GST rate (%)', 'gst', $v['gst'], 'inputmode="decimal"', 'Empty: the shop\'s rate' . (setting('gst_rate') !== '' ? ', ' . h(setting('gst_rate')) . '%' : '') . '. Prices include GST.') ?></div>
       <?php if (!$sid): ?><?= field('Cost price (₹)', 'cost', $v['cost'] ?: '', 'inputmode="numeric"', 'What one piece costs you. Only your team sees it, in Reports and Stock.') ?><?php endif ?>
@@ -130,6 +143,9 @@ head($p ? $p['name'] : 'Add a product', 'products', $u); ?>
     <div class="card"><h2>Colours, photos and stock</h2>
       <p>Photos with the background removed look best. A plain white background works too. Leave stock empty if you don't want to count it.</p>
       <div id="colours"></div><button type="button" class="btn" id="more">Add a colour</button></div>
+    <div class="card"><h2>More photos</h2><p>The inside, the back, the stitching, someone holding it. Up to eight. They show under the main photo.</p>
+      <?php if ($more): ?><div class="extra"><?php foreach ($more as $m): ?><label><img src="/<?= h($m['img']) ?>" alt=""><input type="hidden" name="more[]" value="<?= h($m['img']) ?>"><span><input type="checkbox" name="drop[]" value="<?= h($m['img']) ?>"> Remove</span></label><?php endforeach ?></div><?php endif ?>
+      <label class="f"><span>Add photos</span><input type="file" name="extra[]" multiple accept="image/jpeg,image/png,image/webp"></label></div>
   </section>
   <aside>
     <div class="card"><h2>Googly eyes</h2>

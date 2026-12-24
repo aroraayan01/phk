@@ -11,6 +11,7 @@ $seller = !$sid && (get('seller') === 'own' || isset($sellers[(int) get('seller'
 if ($seller === 'own') $where[] = 'o.seller_id IS NULL'; elseif ($seller !== '') { $where[] = 'o.seller_id = ?'; $args[] = (int) $seller; }
 $state = in_array(get('state'), STATES, true) ? get('state') : ''; if ($state !== '') { $where[] = 'o.state = ?'; $args[] = $state; }
 $kinds = ['real' => 'Real orders', 'test' => 'Test orders']; $kind = isset($kinds[get('kind')]) ? get('kind') : ''; if ($kind !== '') $where[] = 'o.test = ' . ($kind === 'test' ? 1 : 0);
+$needs = to_do(); if ($sid) unset($needs['refund']); $need = isset($needs[get('need')]) ? get('need') : ''; if ($need !== '') $where[] = '(' . $needs[$need][1] . ')';
 $prods = q('SELECT id, name FROM products' . ($sid ? ' WHERE seller_id = ?' : '') . ' ORDER BY name COLLATE NOCASE', $sid ? [$sid] : [])->fetchAll(PDO::FETCH_KEY_PAIR);
 $product = isset($prods[(int) get('product')]) ? get('product') : ''; if ($product !== '') { $where[] = 'EXISTS (SELECT 1 FROM order_items i WHERE i.order_id = o.id AND i.product_id = ?)'; $args[] = (int) $product; }
 if ($find !== '') { $like = '%' . addcslashes($find, '%_\\') . '%'; $where[] = "(o.ref LIKE ? ESCAPE '\\' OR o.name LIKE ? ESCAPE '\\' OR o.phone LIKE ? ESCAPE '\\' OR o.city LIKE ? ESCAPE '\\' OR o.pincode LIKE ? ESCAPE '\\' OR o.coupon LIKE ? ESCAPE '\\')"; array_push($args, $like, $like, $like, $like, $like, $like); }
@@ -35,7 +36,7 @@ $total = (int) qv("SELECT COUNT(*) FROM orders o$sql", $args);
 $worth = can('money', $u) || $sid ? (int) qv("SELECT COALESCE(SUM(o.total), 0) FROM orders o$sql AND o.test = 0 AND o." . SOLD, $args) : null;
 $rows = q(ORDER_ROW . $sql . ' ORDER BY o.id DESC LIMIT ' . $per . ' OFFSET ' . ($page - 1) * $per, $args)->fetchAll();
 $dates = $pick === 'all' ? [] : ($pick !== '' ? ['range' => $pick] : ['from' => $from, 'to' => $to]);
-$filters = array_filter(['q' => $find, 'product' => $product, 'seller' => $seller, 'state' => $state, 'kind' => $kind] + $dates, fn($v) => $v !== '');
+$filters = array_filter(['q' => $find, 'product' => $product, 'seller' => $seller, 'state' => $state, 'kind' => $kind, 'need' => $need] + $dates, fn($v) => $v !== '');
 $url = fn(array $x) => '?' . h(http_build_query(array_filter(array_merge(['status' => $status], $filters, $x), fn($v) => $v !== '')));
 head('Orders', 'orders', $u); ?>
 <div class="top"><h1>Orders</h1><a class="btn" href="<?= $url(['csv' => '1']) ?>">Download for Excel</a></div>
@@ -44,7 +45,7 @@ head('Orders', 'orders', $u); ?>
 <form class="filters"><input type="hidden" name="status" value="<?= h($status) ?>">
   <label class="f"><span>Search</span><input type="search" name="q" value="<?= h($find) ?>" placeholder="Order, name, phone, city"></label>
   <label class="f"><span>From</span><input type="date" name="from" value="<?= h($from) ?>"></label><label class="f"><span>To</span><input type="date" name="to" value="<?= h($to) ?>"></label>
-  <?= choose('Product', 'product', $prods, $product, 'All'), $sellers ? choose('Sold by', 'seller', ['own' => 'The shop itself'] + $sellers, $seller, 'Everyone') : '', choose('State', 'state', array_combine(STATES, STATES), $state, 'All of India'), $sid ? '' : choose('Kind', 'kind', $kinds, $kind, 'Real and test') ?>
+  <?= choose('Product', 'product', $prods, $product, 'All'), $sellers ? choose('Sold by', 'seller', ['own' => 'The shop itself'] + $sellers, $seller, 'Everyone') : '', choose('State', 'state', array_combine(STATES, STATES), $state, 'All of India'), $sid ? '' : choose('Kind', 'kind', $kinds, $kind, 'Real and test'), choose('Needs you', 'need', array_map(fn($n) => $n[0], $needs), $need, 'Any') ?>
   <div class="row"><button class="btn">Show</button><?php if ($filters): ?><a class="link" href="?<?= h(http_build_query(array_filter(['status' => $status]))) ?>">Clear filters</a><?php endif ?></div></form>
 <?php if ($filters): ?><p><b><?= $total ?></b> <?= $total === 1 ? 'order' : 'orders' ?><?= $worth !== null ? ', <b>' . rs($worth) . '</b> without test, cancelled and returned ones' : '' ?>.</p><?php endif ?>
 <?php orders_table($rows);

@@ -1,4 +1,4 @@
-import { SHOP, LINES, COLOURS, get, img, flat, rs, esc, api, saveOrder } from './data.js'
+import { SHOP, LINES, COLOURS, get, img, flat, rs, esc, api, saveOrder, arrives, noGo } from './data.js'
 import { mountBag, readBag, writeBag, priceOf } from './bag.js'
 import { Shopkeeper } from './shopkeeper.js'
 import { chrome } from './ui.js'
@@ -23,6 +23,7 @@ function bill() {
   $('.slip ul').innerHTML = bag.map(i => { const p = get(i.id); return `<li><span class="${p.bg}"><img class="${flat(p, i.colour)}" src="${img(i.id, i.colour)}" alt=""></span><p><b>${esc(p.name)}</b>${i.qty > 1 ? ' x ' + i.qty : ''}<br>${esc(COLOURS[i.colour][0])}${i.size ? ', ' + esc(i.size) : ''}</p><b>${rs(priceOf(i) * i.qty)}</b></li>` }).join('')
   $('.slip dl').innerHTML = (saved > 0 ? `<div><dt>Bargain mein bachaya</dt><dd>${rs(saved)}</dd></div>` : '') + (off ? `<div><dt>Coupon ${esc(deal.code)} <button type="button" class="link drop">hata</button></dt><dd>-${rs(off)}</dd></div>` : '')
     + `<div><dt>Delivery</dt><dd>${fee ? rs(fee) : 'Free'}</dd></div><div class="sum"><dt>Total</dt><dd>${rs(sub - off + fee)}</dd></div>`
+  const pin = form.elements.pincode.value.trim(); $('.when').textContent = pin.length === 6 && noGo(pin) ? '' : arrives() ? `Aaj order kar, ${arrives()} mil jayega.` : ''
   $('p.parcels').hidden = sellers.size < 2; $('p.parcels').textContent = `${sellers.size} parcel mein aayega, alag alag jagah se.`
   $('.place').textContent = `Order pakka, ${rs(sub - off + fee)}`
   $('.coupon').hidden = !SHOP.coupons || !!deal
@@ -44,6 +45,7 @@ const tell = msg => { $('.problem').textContent = msg || '' }
 
 form.addEventListener('focusin', e => { const l = LINES.ask[e.target.name]; if (l && keeper.text !== l) { keeper.face('calm'); keeper.say(l) } const r = e.target.getBoundingClientRect(); keeper.look = { x: r.left + 40, y: r.top } })
 form.addEventListener('focusout', () => { keeper.look = null })
+form.elements.pincode.addEventListener('change', e => { bill(); if (/^\d{6}$/.test(e.target.value.trim()) && noGo(e.target.value.trim())) wrong('pincode', 'Yahan abhi nahi pahunchte. Doosra pincode?') })
 form.addEventListener('input', e => { if (e.target.getAttribute('aria-invalid') === 'true') wrong(e.target.name, '') })
 form.addEventListener('submit', async e => {
   e.preventDefault()

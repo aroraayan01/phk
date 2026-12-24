@@ -112,3 +112,5 @@ form.inline{display:inline}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 @media screen and (max-width:600px){.inv-top>*,.inv-to>*{flex:1 0 100%;text-align:left!important}}
 details.card form{margin-top:12px}
+.extra{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:14px}.extra label{width:104px;font-size:14px;font-weight:600}.extra img{width:104px;height:116px;object-fit:contain;background:#f4eff0;border-radius:10px}.extra span{display:flex;gap:6px;align-items:center;margin-top:4px}
+.talk li.us{border-left:5px solid #ffd23f;padding-left:12px}b.bad{color:#d3134a}

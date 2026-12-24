@@ -5,16 +5,17 @@ require __DIR__ . '/bootstrap.php';
 function head(string $title, string $on = '', ?array $u = null): void
 {
     header('X-Frame-Options: DENY'); header('Cache-Control: no-store'); header('Referrer-Policy: same-origin');
-    $nav = []; $new = 0;
+    $nav = []; $new = $asked = 0;
     if ($u) {
         $sid = seller_of($u);
         $new = can('orders', $u) ? (int) qv("SELECT COUNT(*) FROM orders WHERE status IN ('new', 'return_asked') AND test = 0" . ($sid ? ' AND seller_id = ?' : ''), $sid ? [$sid] : []) : 0;
+        $asked = !$sid && can('orders', $u) ? (int) qv("SELECT COUNT(*) FROM tickets WHERE status = 'open' AND test = 0") : 0;
         if ($sid) $nav = ['' => 'Today', 'orders' => 'Orders', 'products' => 'Products', 'inventory' => 'Stock', 'earnings' => 'Payments', 'account' => 'Account'];
         else {
-            $show = ['' => ['Today', ''], 'orders' => ['Orders', 'orders'], 'products' => ['Products', 'products'], 'inventory' => ['Stock', 'stock'], 'customers' => ['Customers', 'customers'],
+            $show = ['' => ['Today', ''], 'orders' => ['Orders', 'orders'], 'help' => ['Help', 'orders'], 'products' => ['Products', 'products'], 'inventory' => ['Stock', 'stock'], 'customers' => ['Customers', 'customers'],
                 'sellers' => ['Sellers', 'sellers'], 'coupons' => ['Coupons', 'marketing'], 'live' => ['Live', 'live'], 'reports' => ['Reports', 'money'], 'settings' => ['Settings', 'settings'], 'team' => ['Team', 'team']];
             // the opening-day list only matters while the shop is shut, or while numbers are still on it
-            if (setting('shop_open') !== '1' || qv('SELECT 1 FROM waiting LIMIT 1')) $show = array_slice($show, 0, 9, true) + ['waiting' => ['Waiting list', 'marketing']] + $show;
+            if (setting('shop_open') !== '1' || qv('SELECT 1 FROM waiting LIMIT 1')) $show = array_slice($show, 0, 10, true) + ['waiting' => ['Waiting list', 'marketing']] + $show;
             foreach ($show as $k => [$label, $area]) if ($area === '' || can($area, $u)) $nav[$k] = $label;
         }
     }
@@ -25,7 +26,7 @@ function head(string $title, string $on = '', ?array $u = null): void
         '<link rel="stylesheet" href="/css/admin.css"></head><body class="', $u ? 'in' : 'out', '">';
     if ($u) {
         echo '<header class="bar"><a class="logo" href="/admin/"><img src="/img/brand/phk-logo.svg" alt="" width="559" height="377">pagal hai kya<b>?</b></a><nav>';
-        foreach ($nav as $k => $v) echo '<a href="/admin/', $k === '' ? '' : "$k.php", '"', $k === $on ? ' aria-current="page"' : '', '>', $v, $k === 'orders' && $new ? " <i>$new</i>" : '', '</a>';
+        foreach ($nav as $k => $v) echo '<a href="/admin/', $k === '' ? '' : "$k.php", '"', $k === $on ? ' aria-current="page"' : '', '>', $v, $k === 'orders' && $new ? " <i>$new</i>" : ($k === 'help' && $asked ? " <i>$asked</i>" : ''), '</a>';
         echo '</nav><div class="who">', $sid ? '<span>' . h((string) qv('SELECT name FROM sellers WHERE id = ?', [$sid])) . '</span>' : '<a href="/admin/account.php" title="Your account">' . h($u['name']) . '</a>',
             '<a href="/" target="_blank" rel="noopener">View shop</a><form method="post" action="/admin/logout.php">', csrf_field(), '<button>Sign out</button></form></div></header>';
         if (setting('shop_open') !== '1') echo '<p class="strip">The shop is closed. Customers can look and bargain but cannot order. Orders you place now are test orders.', can('settings', $u) ? ' <a href="/admin/settings.php">Open the shop</a>' : '', '</p>';
@@ -42,6 +43,15 @@ function pill(string $s): string { return '<span class="pill ' . h($s) . '">' . 
 function field(string $label, string $name, $value, string $attrs = '', string $hint = ''): string
 {
     return '<label class="f"><span>' . $label . '</span><input name="' . $name . '" value="' . h($value) . '" ' . $attrs . '>' . ($hint !== '' ? "<small>$hint</small>" : '') . '</label>';
+}
+// Orders that need somebody: [name, SQL on orders o]. The refund line is can_refund() and was_paid() written as SQL.
+function to_do(): array
+{
+    $today = date('Y-m-d');
+    return ['late' => ['Late', "o.test = 0 AND o.eta <> '' AND o.eta < '$today' AND o.status IN ('new', 'confirmed', 'shipped')"],
+        'swap' => ['Exchange to send', "o.test = 0 AND o.status = 'returned' AND o.want = 'exchange' AND o.exchange_ref = '' AND o.refund = 0"],
+        'refund' => ['Refund to send', "o.test = 0 AND o.status IN ('returned', 'cancelled') AND o.refund = 0 AND o.want = '' AND o.exchange_ref = '' AND (o.payment <> 'cod' OR EXISTS (SELECT 1 FROM order_events e WHERE e.order_id = o.id AND e.status = 'delivered'
+            AND e.id > COALESCE((SELECT MAX(id) FROM order_events x WHERE x.order_id = o.id AND x.status IN ('confirmed', 'shipped')), 0)))"]];
 }
 function orders_table(array $rows): void
 {

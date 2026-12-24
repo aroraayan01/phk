@@ -9,7 +9,7 @@ if (!preg_match('/^[a-z0-9]{16,32}$/', $v)) json_out(['error' => 'Bad request'],
 $ua = (string) ($_SERVER['HTTP_USER_AGENT'] ?? '');
 if (me() || $ua === '' || preg_match('/bot|crawl|spider|slurp|preview|headless|lighthouse/i', $ua)) json_out(['done' => true]);
 
-$page = in_array($in['p'] ?? '', ['home', 'product', 'category', 'checkout', 'order', 'policy', 'sell'], true) ? $in['p'] : 'home';
+$page = in_array($in['p'] ?? '', ['home', 'product', 'category', 'checkout', 'order', 'policy', 'sell', 'help', 'account', 'liked'], true) ? $in['p'] : 'home';
 $slug = in_array($page, ['product', 'category'], true) && is_string($in['s'] ?? null) && preg_match('/^[a-z0-9-]{1,60}$/', $in['s']) ? $in['s'] : '';
 $fresh = ($in['n'] ?? false) === true;
 $device = preg_match('/iPad|Tablet/i', $ua) ? 'Tablet' : (preg_match('/Mobi|Android|iPhone/i', $ua) ? 'Phone' : 'Computer');

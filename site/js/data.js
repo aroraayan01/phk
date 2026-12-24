@@ -13,6 +13,22 @@ const MINE = 'phk.orders.v1'
 export const myOrders = () => { try { return JSON.parse(localStorage.getItem(MINE)) || [] } catch { return [] } }
 export const saveOrder = (ref, token) => { try { localStorage.setItem(MINE, JSON.stringify([{ ref, token, on: new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) }, ...myOrders().filter(o => o.ref !== ref)].slice(0, 20))) } catch {} }
 export const forgetOrders = () => { try { localStorage.removeItem(MINE) } catch {} }
+// products someone put a heart on, and the ones they opened last. Both stay in this browser.
+const list = (key, max) => ({
+  all: () => { try { return (JSON.parse(localStorage.getItem(key)) || []).filter(id => get(id)) } catch { return [] } },
+  put(ids) { try { localStorage.setItem(key, JSON.stringify(ids.slice(0, max))) } catch {} },
+})
+const hearts = list('phk.liked.v1', 60), seen = list('phk.seen.v1', 12)
+export const liked = hearts.all, lately = seen.all
+export const like = id => { const now = liked(), on = !now.includes(id); hearts.put(on ? [id, ...now] : now.filter(x => x !== id)); return on }
+export const sawIt = id => seen.put([id, ...lately().filter(x => x !== id)])
+// when it would arrive if ordered now, counting working days the way the server does. null: the shop has not said.
+export function arrives() {
+  if (!shop.days?.length) return null
+  const after = n => { const t = new Date(); while (n > 0) { t.setDate(t.getDate() + 1); if (t.getDay()) n-- } return t.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' }) }
+  const [a, b] = shop.days; return a === b ? `${after(a)} tak` : `${after(a)} se ${after(b)} ke beech`
+}
+export const noGo = pin => (shop.noPins || []).some(x => pin.startsWith(x))
 export const esc = s => String(s ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`)
 // how many can be bought of one colour and size (9 at most in one order)
 export const left = (p, colour, size) => p.stock[colour]?.[size || ''] ?? 9
@@ -44,6 +60,7 @@ export const LINES = {
   checkout: 'Chal, hisaab/karte hain.', wrong: 'Arre, yeh toh/galat hai.', wait: 'Ruk,/likh raha hoon.', closed: 'Dukaan abhi/khuli nahi.',
   status: { new: 'Order mil gaya./Cash ready rakh.', confirmed: 'Pack ho/raha hai.', shipped: 'Nikal gaya./Raste mein hai.', delivered: 'Mil gaya na?/Mazaa kar.', cancelled: 'Cancel?/Dil tod diya.', returned: 'Wapas/aa gaya.', return_asked: 'Wapas bhej raha?/Theek hai.' },
   coupon: 'Coupon laga./Ab khush?', returning: 'Kya hua?/Bata.', sell: 'Tu bhi banata hai?/Aaja.', applied: 'Mil gaya./Call karenge.',
+  late: 'Late hai./Sorry yaar.', kept: 'Accha kiya./Rakh le.', help: 'Haan bol./Kya hua?', helped: 'Mil gaya./Dekhta hoon.', hi: 'Kaun hai?/Email bata.', code: 'Email dekh./Code aaya?', me: 'Arre tu!/Aaja.', liked: 'Dil aa gaya?/Le ja phir.', none: 'Dil khaali/hai tera.',
   waiting: 'Pehla message/tujhe hi.', find: 'Order number/bata.', lost: 'Yahan toh/kuch nahi hai.', rate: 'Sach bol./Rounga nahi.', rated: 'Dil se/shukriya.', refused: 'Return nahi/ho paya.', policy: { returns: 'Wapas?/Theek hai yaar.', shipping: 'Aa raha hoon./Raste mein hoon.', privacy: 'Tera raaz,/mera raaz.', terms: 'Padh le./Koi nahi padhta.', contact: 'Haan bol./Sun raha hoon.' }, empty: 'Dukaan khaali/hai. Kal aana.',
   poke: ['Oye!', 'Gudgudi/hoti hai.', 'Haath/hata.', 'Bas kar/yaar.', 'MUMMY!', 'Ek baar aur/karke dikha.'],
 }

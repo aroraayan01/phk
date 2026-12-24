@@ -4,7 +4,7 @@ require __DIR__ . '/../../app/admin.php';
 $u = admin('live');
 forget_visits();
 $names = q('SELECT slug, name FROM products')->fetchAll(PDO::FETCH_KEY_PAIR);
-$where = ['home' => 'Home page', 'checkout' => 'Checkout', 'order' => 'Their order page', 'policy' => 'A policy page', 'category' => 'A category', 'sell' => 'Sell with us'];
+$where = ['home' => 'Home page', 'checkout' => 'Checkout', 'order' => 'Their order page', 'policy' => 'A policy page', 'category' => 'A category', 'sell' => 'Sell with us', 'help' => 'Help page', 'account' => 'Their account', 'liked' => 'Their liked list'];
 $now = q("SELECT * FROM visitors WHERE seen_at > datetime('now', '-2 minutes') ORDER BY bag_value DESC, seen_at DESC LIMIT 200")->fetchAll();
 $team = q("SELECT u.name, u.role, s.name seller, u.seen_at FROM users u LEFT JOIN sellers s ON s.id = u.seller_id WHERE u.seen_at > datetime('now', '-5 minutes') AND u.disabled = 0 ORDER BY u.seen_at DESC")->fetchAll();
 $ago = function (string $utc): string { $s = time() - strtotime($utc . ' UTC'); return $s < 60 ? 'just now' : ($s < 3600 ? intdiv($s, 60) . ' min' : intdiv($s, 3600) . ' h ' . intdiv($s % 3600, 60) . ' min'); };

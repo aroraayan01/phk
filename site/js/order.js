@@ -1,50 +1,68 @@
-import { SHOP, LINES, rs, esc, api, starsOf, myOrders, forgetOrders } from './data.js'
+import { SHOP, LINES, COLOURS, get, left, rs, esc, api, starsOf, myOrders, forgetOrders } from './data.js'
 import { mountBag } from './bag.js'
 import { Shopkeeper } from './shopkeeper.js'
 import { chrome } from './ui.js'
 chrome(); mountBag()
 const $ = s => document.querySelector(s), keeper = new Shopkeeper($('.talk canvas'), $('.talk .words'))
-const STEPS = { new: 'Order mila', confirmed: 'Pack ho raha hai', shipped: 'Raste mein', delivered: 'Pahunch gaya' }
-const OFF = { cancelled: 'Cancel ho gaya', returned: 'Wapas aa gaya', return_asked: 'Return maanga hai. Hum WhatsApp karenge.' }
+const STAGE = ['new', 'confirmed', 'shipped', 'delivered']
 const WHY = { damaged: 'Toota ya kharab nikla', wrong: 'Galat cheez aayi', size: 'Size theek nahi', mind: 'Pasand nahi aaya' }
 
 function show(o) {
-  const at = Object.keys(STEPS).indexOf(o.status), off = at < 0, pieces = o.items.reduce((a, i) => a + i.qty, 0)
+  const at = STAGE.indexOf(o.status), off = at < 0, now = o.journey.find(s => s.state === 'now'), pieces = o.items.reduce((a, i) => a + i.qty, 0)
   const link = x => `<a href="order.html?t=${esc(x.token)}">${esc(x.ref)}</a>`, from = o.others.find(x => x.ref === o.part), parts = o.others.filter(x => x.part && !o.part), parcels = o.others.filter(x => !x.part && !o.part)
   const wa = o.support ? `https://wa.me/91${o.support.replace(/\D/g, '').slice(-10)}?text=${encodeURIComponent('Order ' + o.ref)}` : ''
   $('#find').hidden = true; $('#mine').hidden = true; const box = $('#found'); box.hidden = false
   box.innerHTML = `${o.test ? '<p class="testing">Test order. Yeh asli nahi hai.</p>' : ''}<h1>${o.ref}</h1><p>${esc(o.placed)}${o.by ? ` · Bhejne wala: <b>${esc(o.by)}</b>` : ''}</p>
     ${parcels.length ? `<p class="parcels">Tera order ${parcels.length + 1} parcel mein aa raha hai. Baaki: ${parcels.map(link).join(', ')}</p>` : ''}${from ? `<p class="parcels">Yeh ${link(from)} ka return wala hissa hai.</p>` : ''}${parts.length ? `<p class="parcels">Return wala hissa: ${parts.map(link).join(', ')}</p>` : ''}
-    ${off ? `<p class="off">${o.byShop ? 'Dukaan ne cancel kar diya' : OFF[o.status]}</p>${o.why ? `<p class="ship">Wajah: ${esc(o.why)}</p>` : ''}${o.status === 'cancelled' && o.cod ? '<p class="ship">Cash on delivery tha, toh tujhe kuch nahi dena.</p>' : ''}` : `<ol class="steps">${Object.values(STEPS).map((s, i) => `<li class="${i <= at ? 'did' : ''}" ${i === at ? 'aria-current="step"' : ''}>${s}</li>`).join('')}</ol>`}
-    ${o.refused !== null ? `<p class="ship said-no"><b>Return nahi ho paya.</b> ${esc(o.refused)}</p>` : ''}
-    ${o.refundDue ? `<p class="ship">Maal wapas mil gaya. Refund ${o.refundDays} working days mein aa jayega.</p>` : ''}
-    ${o.refund ? `<p class="ship">Refund: <b>${rs(o.refund)}</b> bhej diya, ${esc(o.refundOn)}.</p>` : ''}
-    ${o.tracking && !off ? `<p class="ship"><b>${esc(o.courier)}</b> tracking number: <b>${esc(o.tracking)}</b></p>` : ''}
-    <div class="slip"><ul>${o.items.map(i => `<li><span class="sky"><img src="${esc(i.img)}" alt=""></span><p><b>${esc(i.name)}</b>${i.qty > 1 ? ' x ' + i.qty : ''}<br>${esc(i.colour)}${i.size ? ', ' + esc(i.size) : ''}</p><b>${rs(i.price * i.qty)}</b></li>`).join('')}</ul>
-      <dl>${o.discount ? `<div><dt>Coupon ${esc(o.coupon)}</dt><dd>-${rs(o.discount)}</dd></div>` : ''}<div><dt>Delivery</dt><dd>${o.delivery ? rs(o.delivery) : 'Free'}</dd></div><div class="sum"><dt>Total</dt><dd>${rs(o.total)}</dd></div></dl><p>${o.status === 'delivered' || off ? 'Cash on delivery' : 'Delivery pe cash dena.'}</p></div>
+    ${o.replaces ? `<p class="parcels">${link(o.replaces)} ke badle wala. Kuch dena nahi hai.</p>` : ''}${o.replacedBy ? `<p class="parcels">Tera naya wala: ${link(o.replacedBy)}</p>` : ''}
+    <p class="now">${o.status === 'cancelled' && o.byShop ? 'Dukaan ne cancel kar diya' : esc(now?.title || '')}</p>
+    ${o.eta ? `<p class="eta">${o.late ? 'Aaj tak aa jana chahiye tha. Sorry yaar, pata kar rahe hain.' : o.eta === 'aaj' ? '<b>Aaj</b> pahunch jayega' : `<b>${esc(o.eta)}</b> tak pahunch jayega`}</p>` : ''}
+    ${o.status === 'cancelled' && o.cod ? '<p class="ship">Cash on delivery tha, toh tujhe kuch nahi dena.</p>' : ''}${o.swap && !o.replacedBy ? `<p class="ship">Badle mein chahiye: <b>${esc(o.swap)}</b></p>` : ''}
+    <ol class="path" aria-label="Ab tak kya hua">${o.journey.map(s => `<li class="${s.state}" ${s.state === 'now' ? 'aria-current="step"' : ''}><b>${esc(s.title)}</b>${s.when ? ` <time>${esc(s.when)}</time>` : ''}${s.note ? `<span>${esc(s.note)}</span>` : ''}</li>`).join('')}</ol>
+    ${o.status === 'shipped' && (o.link || o.tracking) ? `<div class="track">${o.tracking ? `<p>${esc(o.courier || 'Courier')} number: <b>${esc(o.tracking)}</b> <button class="link copy">Copy</button></p>` : ''}${o.link ? `<a class="btn" href="${esc(o.link)}" target="_blank" rel="noopener noreferrer">Courier se pooch, kahan hai</a>` : ''}</div>` : ''}
+    ${o.canUpi ? `<form class="upiform" novalidate><label>${o.upi ? `Refund yahan aayega: <b>${esc(o.upi)}</b>. Badalna hai?` : 'Refund kahan bhejun? UPI ID de'}<input name="upi" maxlength="60" placeholder="naam@bank" autocomplete="off" required></label><button class="btn">Save kar</button><p class="problem" role="alert"></p></form>` : ''}
+    <div class="slip"><ul>${o.items.map(i => `<li><span class="sky"><img src="${esc(i.img)}" alt=""></span><p>${get(i.slug) ? `<a href="product.php?p=${esc(i.slug)}"><b>${esc(i.name)}</b></a>` : `<b>${esc(i.name)}</b>`}${i.qty > 1 ? ' x ' + i.qty : ''}<br>${esc(i.colour)}${i.size ? ', ' + esc(i.size) : ''}</p><b>${rs(i.price * i.qty)}</b></li>`).join('')}</ul>
+      <dl>${o.discount ? `<div><dt>Coupon ${esc(o.coupon)}</dt><dd>-${rs(o.discount)}</dd></div>` : ''}<div><dt>Delivery</dt><dd>${o.delivery ? rs(o.delivery) : 'Free'}</dd></div><div class="sum"><dt>Total</dt><dd>${rs(o.total)}</dd></div></dl><p>${!o.cod ? 'Paise pehle hi mil chuke hain. Kuch mat dena.' : o.status === 'delivered' || off ? 'Cash on delivery' : 'Delivery pe cash dena.'}</p></div>
     <p class="to"><b>${esc(o.name)}</b>, ${esc(o.phone)}<br>${esc(o.address)}</p>
     ${o.items.filter(i => i.review).map(i => `<p class="mine">${esc(i.name)}: ${starsOf(i.review.stars)} ${esc(i.review.text)}</p>`).join('')}
     ${o.items.filter(i => i.canReview).map(i => `<form class="rate" data-item="${i.id}" novalidate><fieldset><legend>${esc(i.name)} kaisa laga?</legend><div class="five">${[5, 4, 3, 2, 1].map(n => `<input type="radio" name="stars" value="${n}" id="s${i.id}-${n}"><label for="s${i.id}-${n}"><span class="sr">${n} star</span></label>`).join('')}</div></fieldset>
       <div class="more-to-say" hidden><label>Aur kuch? <span>(optional)</span><textarea name="text" maxlength="600" rows="3"></textarea></label><p class="agree">Tera pehla naam aur sheher dikhega.</p><button class="btn red">Bhej de</button></div><p class="problem" role="alert"></p></form>`).join('')}
-    <div class="after">${o.bill ? `<a class="btn" href="bill.php?t=${esc(o.token)}">Bill dekh</a>` : ''}${wa ? `<a class="btn" href="${wa}">WhatsApp kar</a>` : ''}${at >= 0 && at < 2 ? '<button class="link no">Order cancel kar</button>' : ''}${o.canReturn.length ? '<button class="link ret">Return karna hai?</button>' : SHOP.policies && ['shipped', 'delivered'].includes(o.status) ? '<a class="link" href="returns.php">Return ke niyam</a>' : ''}</div>
+    <div class="after"><a class="btn" href="help.php?o=${esc(o.token)}">Madad chahiye</a>${o.bill ? `<a class="btn" href="bill.php?t=${esc(o.token)}">Bill dekh</a>` : ''}${wa ? `<a class="btn" href="${wa}">WhatsApp kar</a>` : ''}${at >= 0 && at < 2 ? '<button class="link no">Order cancel kar</button>' : ''}${o.canKeep ? '<button class="link keep">Rehne de, return nahi karna</button>' : ''}${o.canReturn.length ? '<button class="link ret">Return ya badalna hai?</button>' : SHOP.policies && ['shipped', 'delivered'].includes(o.status) ? '<a class="link" href="returns.php">Return ke niyam</a>' : ''}</div>
     <div class="sure" hidden><p><b>Pakka cancel karna hai?</b></p><button class="btn red yes">Haan, cancel kar</button><button class="btn back">Nahi, rehne de</button></div>
     <form class="retform" hidden novalidate>${pieces > 1 ? `<h2>Kya wapas?</h2><fieldset class="take">${o.items.map(i => `<label><span>${esc(i.name)}, ${esc(i.colour)}${i.size ? ', ' + esc(i.size) : ''}</span><select data-item="${i.id}">${Array.from({ length: i.qty + 1 }, (_, n) => `<option value="${n}">${n || 'Nahi'}</option>`).join('')}</select></label>`).join('')}</fieldset>` : ''}<h2>Kyun wapas?</h2>
       <fieldset>${o.canReturn.map(k => `<label class="pick"><input type="radio" name="reason" value="${k}"> ${WHY[k]}</label>`).join('')}</fieldset>
       <label>Kuch aur bata <span>(optional)</span><textarea name="note" maxlength="300" rows="3"></textarea></label>
-      <label>Refund ke liye UPI ID <span>(optional)</span><input name="upi" maxlength="60" placeholder="naam@bank" autocomplete="off" aria-describedby="upi-e"><small id="upi-e"></small></label>
+      <h2>Kya chahiye?</h2><fieldset><label class="pick"><input type="radio" name="get" value="" checked> Paise wapas</label><label class="pick"><input type="radio" name="get" value="swap"> Doosra colour ya size</label></fieldset>
+      <div class="swap" hidden></div>
+      <label class="upi">Refund ke liye UPI ID <span>(optional)</span><input name="upi" maxlength="60" placeholder="naam@bank" autocomplete="off" aria-describedby="upi-e"><small id="upi-e"></small></label>
       <p class="agree">Toota ya galat maal ho toh photo WhatsApp kar de. ${SHOP.policies ? '<a href="returns.php">Return ke niyam</a>' : ''}</p>
-      <button class="btn red">Return maang</button></form>
+      <button class="btn red">Bhej de</button></form>
     <p class="problem last" role="alert"></p>`
-  keeper.face(off || o.refused !== null ? 'bored' : 'happy'); keeper.say(o.refused !== null ? LINES.refused : LINES.status[o.status])
+  keeper.face(off || o.refused !== null ? 'bored' : 'happy'); keeper.say(o.refused !== null ? LINES.refused : o.late ? LINES.late : LINES.status[o.status])
   const sure = box.querySelector('.sure'), no = box.querySelector('.no'), ret = box.querySelector('.ret'), rf = box.querySelector('.retform'), problem = t => { box.querySelector('.problem.last').textContent = t || '' }
   no?.addEventListener('click', () => { sure.hidden = false; no.hidden = true; sure.querySelector('.back').focus(); keeper.face('shock') })
   box.querySelector('.back').addEventListener('click', () => { sure.hidden = true; no.hidden = false; no.focus(); keeper.face('happy') })
   box.querySelector('.yes').addEventListener('click', async e => { e.target.disabled = true; const r = await api('track', { token: o.token, cancel: true }); if (r.ok) show(r); else { e.target.disabled = false; problem(r.error) } })
   ret?.addEventListener('click', () => { rf.hidden = false; ret.hidden = true; rf.querySelector('select, input').focus(); keeper.face('doubt'); keeper.say(LINES.returning) })
+  // another colour or size: the one thing chosen above, in what the shop has right now
+  const chosen = () => (pieces > 1 ? o.items.filter(i => +rf.querySelector(`[data-item="${i.id}"]`).value > 0) : o.items), swap = rf.querySelector('.swap')
+  const need = i => (pieces > 1 ? +rf.querySelector(`[data-item="${i.id}"]`).value : 1)
+  function swaps() {
+    const on = rf.elements.get.value === 'swap', [i, more] = chosen(), p = i && get(i.slug); swap.hidden = !on; rf.querySelector('.upi').hidden = on
+    if (!on) return
+    if (!i || more || !p) { swap.innerHTML = `<p class="ship">${more ? 'Badalne ke liye ek baar mein ek cheez chun.' : i ? 'Yeh ab dukaan mein nahi hai. Paise wapas le le.' : 'Pehle upar chun, kya badalna hai.'}</p>`; return }
+    const have = p.colours.flatMap(c => (p.sizes.length ? p.sizes : ['']).map(s => [c, s])).filter(([c, s]) => left(p, c, s) >= need(i) && !(c === i.ckey && s === i.size && !['damaged', 'wrong'].includes(rf.elements.reason.value)))
+    swap.innerHTML = have.length ? `<label>Kaunsa?<select name="to">${have.map(([c, s]) => `<option value="${esc(c)}|${esc(s)}">${esc(COLOURS[c][0])}${s ? ', ' + esc(s) : ''}</option>`).join('')}</select></label><p class="agree">Purana wala milte hi naya bhejenge. Kuch extra nahi lagega.</p>` : '<p class="ship">Aur koi colour ya size abhi nahi hai. Paise wapas le le.</p>'
+  }
+  rf.addEventListener('change', e => { if (e.target.name !== 'to') swaps() })
+  box.querySelector('.copy')?.addEventListener('click', async e => { try { await navigator.clipboard.writeText(o.tracking); e.target.textContent = 'Ho gaya' } catch {} })
+  box.querySelector('.keep')?.addEventListener('click', async e => { e.target.disabled = true; const r = await api('track', { token: o.token, keep: true }); if (r.ok) { show(r); keeper.say(LINES.kept) } else { e.target.disabled = false; problem(r.error) } })
+  box.querySelector('.upiform')?.addEventListener('submit', async e => { e.preventDefault(); const f = e.target, r = await api('track', { token: o.token, upi: f.elements.upi.value }); if (r.ok) show(r); else f.querySelector('.problem').textContent = r.error })
   rf.addEventListener('submit', async e => {
     e.preventDefault(); const d = Object.fromEntries(new FormData(rf))
     if (pieces > 1) { d.items = Object.fromEntries([...rf.querySelectorAll('select')].map(s => [s.dataset.item, +s.value])); if (!Object.values(d.items).some(Boolean)) return problem('Kya wapas karna hai, woh chun.') }
     if (!d.reason) return problem('Wajah chun.')
+    if (d.get === 'swap') { if (!d.to) return problem('Badle mein kya chahiye, woh chun.'); const [colour, size] = d.to.split('|'); d.swap = { colour, size }; d.upi = '' }
     const b = rf.querySelector('button'); b.disabled = true; problem('')
     const r = await api('track', { token: o.token, return: d }); b.disabled = false
     if (r.ok) { if (r.token !== o.token) history.replaceState(null, '', `order.html?t=${r.token}`); show(r); box.scrollIntoView() } else { problem(r.error); box.querySelector('#upi-e').textContent = r.fields?.upi || '' }

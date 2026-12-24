@@ -6,7 +6,7 @@ if (seller_of($u)) redirect('/admin/products.php');
 const BGS = ['sky' => 'Sky', 'haldi' => 'Yellow', 'pink' => 'Pink', 'mint' => 'Mint'];
 $c = get('id') !== '' ? q1('SELECT * FROM categories WHERE slug = ?', [get('id')]) : null;
 if (get('id') !== '' && !$c) { flash('That category was not found.', 'bad'); redirect('/admin/categories.php'); }
-$v = $c ?? ['name' => '', 'what' => '', 'says' => '', 'bg' => 'sky', 'img' => '', 'flat' => 0, 'eyes' => '[0.4,0.3,0.55,0.3,0.06]', 'active' => 1];
+$v = $c ?? ['name' => '', 'what' => '', 'says' => '', 'bg' => 'sky', 'img' => '', 'flat' => 0, 'eyes' => '[0.4,0.3,0.55,0.3,0.06]', 'active' => 1, 'size_help' => ''];
 $errors = [];
 if (is_post() && $c && post('do') === 'delete') {
     if (qv('SELECT 1 FROM products WHERE category_id = ?', [$c['id']])) flash('Move its products to another category first.', 'bad');
@@ -15,6 +15,7 @@ if (is_post() && $c && post('do') === 'delete') {
 }
 if (is_post()) {
     foreach (['name' => 30, 'what' => 50, 'says' => 80] as $k => $max) $v[$k] = clip(post($k), $max);
+    $v['size_help'] = trim(mb_substr(str_replace("\r", '', post('size_help')), 0, 800));
     $v['bg'] = isset(BGS[post('bg')]) ? post('bg') : 'sky'; $v['active'] = (int) (post('active') === '1');
     $e = json_decode(post('eyes'), true); $v['eyes'] = is_array($e) && count($e) === 5 && !array_filter($e, fn($n) => !is_numeric($n) || $n < 0 || $n > 1) ? json_encode(array_map(fn($n) => round((float) $n, 4), $e)) : '[]';
     if (preg_match('#^uploads/[a-f0-9]{20}\.webp$#', post('img')) && is_file(ROOT . '/site/' . post('img'))) { $v['img'] = post('img'); $v['flat'] = (int) post('flat'); }   // uploaded before another box was wrong
@@ -25,12 +26,12 @@ if (is_post()) {
     if ($v['what'] === '') $errors[] = 'Say what is in it, like "Wallets".';
     if ($v['img'] === '') $errors[] = 'Add a photo. It is the tile on the home page.';
     if (!$errors) {
-        $vals = [$v['name'], $v['what'], $v['says'], $v['bg'], $v['img'], (int) $v['flat'], $v['eyes'], $v['active']];
-        if ($c) { q('UPDATE categories SET name=?, what=?, says=?, bg=?, img=?, flat=?, eyes=?, active=? WHERE id=?', [...$vals, $c['id']]); $s = $c['slug']; }
+        $vals = [$v['name'], $v['what'], $v['says'], $v['bg'], $v['img'], (int) $v['flat'], $v['eyes'], $v['active'], $v['size_help']];
+        if ($c) { q('UPDATE categories SET name=?, what=?, says=?, bg=?, img=?, flat=?, eyes=?, active=?, size_help=? WHERE id=?', [...$vals, $c['id']]); $s = $c['slug']; }
         else {
             $s = $base = trim(preg_replace('/[^a-z0-9]+/', '-', strtolower($v['name'])) ?? '', '-') ?: 'category'; $n = 2;
             while (qv('SELECT 1 FROM categories WHERE slug = ?', [$s])) $s = $base . '-' . $n++;
-            q('INSERT INTO categories (name, what, says, bg, img, flat, eyes, active, slug, sort) VALUES (?,?,?,?,?,?,?,?,?, (SELECT COALESCE(MAX(sort), -1) + 1 FROM categories))', [...$vals, $s]);
+            q('INSERT INTO categories (name, what, says, bg, img, flat, eyes, active, size_help, slug, sort) VALUES (?,?,?,?,?,?,?,?,?,?, (SELECT COALESCE(MAX(sort), -1) + 1 FROM categories))', [...$vals, $s]);
         }
         log_act($u, ($c ? 'Edited category ' : 'Added category ') . $v['name'], '/admin/category.php?id=' . rawurlencode($s));
         flash($c ? 'Saved.' : 'Category added. Now add products to it.'); redirect('/admin/category.php?id=' . rawurlencode($s));
@@ -46,6 +47,7 @@ head($c ? $c['name'] : 'Add a category', 'products', $u); ?>
     <div class="card">
       <div class="pair"><?= field('Name', 'name', $v['name'], 'maxlength="30" required placeholder="Batua"', 'Big on the tile.') ?><?= field('What is in it', 'what', $v['what'], 'maxlength="50" required placeholder="Wallets"') ?></div>
       <?= field('Its line', 'says', $v['says'], 'maxlength="80" placeholder="Khaali bhi accha lagta hoon."', 'Shows when someone points at the tile.') ?>
+      <label class="f"><span>How to pick a size (optional)</span><textarea name="size_help" rows="4" maxlength="800" placeholder="Apni purani belt naap: buckle ke sire se us chhed tak jo tu use karta hai."><?= h($v['size_help']) ?></textarea><small>Shows next to the sizes on every product in this category.</small></label>
       <label class="f"><span>Photo</span><input type="file" name="photo" id="photo" accept="image/jpeg,image/png,image/webp"><small><?= $v['img'] ? 'Choose a new one to replace it. ' : '' ?>Background removed looks best. It is drawn 9 wide by 10 tall.</small></label>
       <fieldset><legend>Tile colour</legend><?php foreach (BGS as $k => $t): ?><label class="tint <?= $k ?>"><input type="radio" name="bg" value="<?= $k ?>" <?= $v['bg'] === $k ? 'checked' : '' ?>><span><?= $t ?></span></label><?php endforeach ?></fieldset>
       <label class="check"><input type="checkbox" name="active" value="1" <?= $v['active'] ? 'checked' : '' ?>> Show it on the home page</label>

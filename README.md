@@ -8,6 +8,8 @@ A leather shop where you bargain with a talking wallet.
 
 ## Where things live
 - Products, prices, stock, orders and settings are in the database, edited in `/admin/`.
+- Order steps, delivery dates, courier links, exchanges and refund promises are in `app/journey.php`.
+- Customers sign in with a code sent by email, so that only works if the server can send mail.
 - Everything the wallet says is in `site/js/data.js`.
 - On the server the database is in `~/phk-data/`, outside the website. Uploaded photos are in `site/uploads/`. Neither is in git, so back both up.
 
@@ -17,7 +19,7 @@ A leather shop where you bargain with a talking wallet.
 
 ## Test it
     sh test/run.sh      (set PHP=/path/to/php if it is not on the PATH)
-    sh test/walk.sh     every kind of login, a whole life of orders, returns, refunds and reviews
+    sh test/walk.sh     every kind of login, a whole life of orders, returns, refunds, reviews, tracking, exchanges, help and customer login
 
 ## Backups
 The shop copies its database once a day into `phk-data/backups` and keeps 14. The owner can download them, and the product photos, under Team > Backups.
@@ -32,4 +34,5 @@ Locked out? Run `php bin/set-password.php "new password"`. With one login, the s
 - Replace the sample products, then tick "Open for orders" in Settings.
 - Fill in the Policies part of Settings, read the five pages, then tick "Show the policy pages".
 - Move the bargaining to the server: the lowest price is still visible to anyone who looks at the page's data. Orders below it are already refused.
-- Online payment is not built. Orders are cash on delivery.
+- Send yourself a test order and check that its email arrives.
+- Online payment is not built. Orders are cash on delivery. Courier steps are added by hand on the order page.

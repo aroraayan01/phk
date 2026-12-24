@@ -9,7 +9,7 @@ try { vid = localStorage.getItem(KEY); if (!ok(vid)) { vid = fresh(); localStora
 
 export function live() {
   const path = location.pathname.split('/').pop() || 'index.html', q = new URLSearchParams(location.search)
-  const kind = { 'index.html': 'home', 'product.php': 'product', 'checkout.html': 'checkout', 'order.html': 'order', 'sell.php': 'sell', 'category.php': 'category' }[path] || (path.endsWith('.php') ? 'policy' : 'home')
+  const kind = { 'index.html': 'home', 'product.php': 'product', 'checkout.html': 'checkout', 'order.html': 'order', 'sell.php': 'sell', 'category.php': 'category', 'help.php': 'help', 'account.html': 'account', 'liked.html': 'liked' }[path] || (path.endsWith('.php') ? 'policy' : 'home')
   let from = q.get('utm_source') || ''
   try { if (!from && document.referrer) from = new URL(document.referrer).hostname } catch {}
   const send = (more = {}) => {

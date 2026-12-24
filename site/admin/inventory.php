@@ -13,12 +13,12 @@ function variants(string $mine): array
     foreach (q("SELECT i.product_id, i.ckey, i.size, SUM(i.qty) n FROM order_items i JOIN orders o ON o.id = i.order_id WHERE o.test = 0 AND o." . SOLD . " AND o.created_at > datetime('now', '-30 days') GROUP BY 1, 2, 3") as $r) $sold[$r['product_id']][$r['ckey']][$r['size']] = (int) $r['n'];
     $stock = [];
     foreach (q("SELECT s.* FROM stock s JOIN products p ON p.id = s.product_id WHERE 1$mine") as $s) $stock[$s['product_id']][$s['ckey']][$s['size']] = $s;
-    $rows = [];
+    $rows = []; $wait = []; foreach (q('SELECT product_id, ckey, size, COUNT(*) n FROM stock_alerts GROUP BY 1, 2, 3') as $r) $wait[$r['product_id']][$r['ckey']][$r['size']] = (int) $r['n'];
     foreach (q("SELECT p.id, p.slug, p.name, p.sizes, p.cost, p.active, c.ckey, c.name colour, c.img FROM products p JOIN colours c ON c.product_id = p.id WHERE 1$mine ORDER BY p.sort, p.id, c.sort") as $r) {
         foreach (json_decode($r['sizes'], true) ?: [''] as $size) {
             $size = (string) $size; $s = $stock[$r['id']][$r['ckey']][$size] ?? null;   // no row: not counted
             $rows[] = ['pid' => (int) $r['id'], 'slug' => $r['slug'], 'name' => $r['name'], 'colour' => $r['colour'], 'ckey' => $r['ckey'], 'size' => $size, 'img' => $r['img'], 'active' => (int) $r['active'], 'cost' => (int) $r['cost'],
-                'qty' => $s ? (int) $s['qty'] : null, 'sku' => $s['sku'] ?? '', 'low_at' => $s['low_at'] ?? null, 'sold' => $sold[$r['id']][$r['ckey']][$size] ?? 0];
+                'qty' => $s ? (int) $s['qty'] : null, 'sku' => $s['sku'] ?? '', 'low_at' => $s['low_at'] ?? null, 'sold' => $sold[$r['id']][$r['ckey']][$size] ?? 0, 'wait' => $wait[$r['id']][$r['ckey']][$size] ?? 0];
         }
     }
     return $rows;
@@ -95,7 +95,7 @@ head('Stock', 'inventory', $u); ?>
   <tr class="<?= $r['qty'] === 0 ? 'out' : ($isLow($r) ? 'lowrow' : '') ?>"><td><div class="row"><img class="mini" src="/<?= h($r['img']) ?>" alt=""><div><?= go('products', '/admin/product.php?id=' . $r['slug'], $r['name'], 'go') ?><?= $r['active'] ? '' : ' <small>(hidden)</small>' ?><br><small><?= h($r['colour'] . ($r['size'] !== '' ? ', size ' . $r['size'] : '')) ?></small></div></div>
       <input type="hidden" name="r[<?= $n ?>][pid]" value="<?= $r['pid'] ?>"><input type="hidden" name="r[<?= $n ?>][ckey]" value="<?= h($r['ckey']) ?>"><input type="hidden" name="r[<?= $n ?>][size]" value="<?= h($r['size']) ?>"><input type="hidden" name="r[<?= $n ?>][was]" value="<?= $r['qty'] ?? '' ?>"></td>
     <td><input class="in sku" name="r[<?= $n ?>][sku]" value="<?= h($r['sku']) ?>" maxlength="40" aria-label="SKU" <?= $r['qty'] === null ? 'disabled' : '' ?>></td>
-    <td class="n"><?= $r['sold'] ?></td>
+    <td class="n"><?= $r['sold'] ?><?= $r['wait'] ? '<br><small>' . $r['wait'] . ' waiting</small>' : '' ?></td>
     <td class="n"><input class="in num" name="r[<?= $n ?>][count]" value="<?= $r['qty'] ?? '' ?>" inputmode="numeric" maxlength="5" placeholder="Not counted" aria-label="In stock"></td>
     <td class="n"><input class="in num" name="r[<?= $n ?>][low]" value="<?= $r['low_at'] ?? '' ?>" inputmode="numeric" maxlength="3" aria-label="Low at" <?= $r['qty'] === null ? 'disabled' : '' ?>></td></tr>
 <?php endforeach ?></tbody></table></div>
