@@ -12,7 +12,7 @@ $samples = !qv('SELECT 1 FROM products p WHERE p.category_id = ? AND p.sample = 
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?= h($c['name'] . ', ' . mb_strtolower($c['what'])) ?> | Pagal Hai Kya?</title>
-<meta name="description" content="<?= h($c['what'] . ' in pure leather. Name your price and bargain with a talking wallet.') ?>">
+<meta name="description" content="<?= h($c['what'] . '. Name your price and bargain with a talking wallet.') ?>">
 <?= $samples ? '<meta name="robots" content="noindex">' : '<link rel="canonical" href="' . h($url) . '">' ?>
 
 <meta property="og:type" content="website"><meta property="og:url" content="<?= h($url) ?>"><meta property="og:site_name" content="Pagal Hai Kya?">

@@ -19,7 +19,7 @@ foreach (q('SELECT p.*, (SELECT name FROM sellers WHERE id = p.seller_id) seller
     $out[] = ['id' => $p['slug'], 'name' => $p['name'], 'what' => $p['what'], 'price' => (int) $p['price'], 'floor' => (int) $p['floor'], 'bg' => $p['bg'], 'says' => $p['says'],
         'size' => $p['size'], 'fits' => $p['fits'], 'eyes' => json_decode($p['eyes']), 'sizes' => json_decode($p['sizes']), 'colours' => array_column($cs, 'ckey'),
         'photos' => array_column($cs, 'img', 'ckey'), 'flat' => array_column(array_filter($cs, fn($c) => $c['flat'] == 1), 'ckey'), 'photo' => array_column(array_filter($cs, fn($c) => $c['flat'] == 2), 'ckey'), 'stock' => (object) array_map(fn($x) => (object) $x, $stock[$p['id']] ?? []),
-        'by' => $p['seller'] ?? '', 'cat' => $cat, 'more' => $more[$p['id']] ?? [], 'origin' => $p['origin']] + (isset($stars[$p['id']]) ? ['stars' => (float) $stars[$p['id']]['avg'], 'reviews' => (int) $stars[$p['id']]['n']] : []);
+        'by' => $p['seller'] ?? '', 'cat' => $cat, 'more' => $more[$p['id']] ?? [], 'origin' => $p['origin'], 'material' => $p['material']] + (isset($stars[$p['id']]) ? ['stars' => (float) $stars[$p['id']]['avg'], 'reviews' => (int) $stars[$p['id']]['n']] : []);
 }
 // a category shows only while something in it is on sale
 $categories = [];

@@ -16,7 +16,7 @@ $r = q1("SELECT ROUND(AVG(stars), 1) avg, COUNT(*) n FROM reviews WHERE product_
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title><?= h($p['name'] . ', ' . $p['what']) ?> | Pagal Hai Kya?</title>
-<meta name="description" content="<?= h($p['what'] . ' in pure leather, ' . rs((int) $p['price']) . '. Name your price and bargain with a talking wallet.') ?>">
+<meta name="description" content="<?= h($p['what'] . ($p['material'] !== '' ? ' in ' . $p['material'] : '') . ', ' . rs((int) $p['price']) . '. Name your price and bargain with a talking wallet.') ?>">
 <?= $p['sample'] ? '<meta name="robots" content="noindex">' : '<link rel="canonical" href="' . h($url) . '">' ?>
 
 <meta property="og:type" content="product"><meta property="og:url" content="<?= h($url) ?>"><meta property="og:site_name" content="Pagal Hai Kya?">

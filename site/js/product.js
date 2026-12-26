@@ -26,7 +26,7 @@ else {
     <div class="acts"><button class="btn red hag">Bargain kar</button><button class="btn full">Poora ${rs(p.price)} dunga</button></div>
     <form class="tell" hidden novalidate><label>Khatam ho gaya. Wapas aate hi email karun?<input name="email" type="email" autocomplete="email" maxlength="120" placeholder="Email" required></label><button class="btn red">Bata dena</button><p class="problem" role="alert"></p></form>
     ${arrives() || SHOP.noPins?.length ? `<div class="reach"><label>Pincode<input name="pin" inputmode="numeric" maxlength="6" autocomplete="postal-code" placeholder="110001"></label><p role="status"></p></div>` : ''}
-    <dl>${row('Material', 'Pure leather')}${row('Size', p.size)}${row('Fits', p.fits)}${row('Bana kahan', p.origin)}${row('Care', 'Sukhe kapde se ponch. Baarish se bacha.')}</dl>
+    <dl>${row('Material', p.material)}${row('Size', p.size)}${row('Fits', p.fits)}${row('Bana kahan', p.origin)}${row('Care', 'Sukhe kapde se ponch. Baarish se bacha.')}</dl>
     <p><a class="link ask" href="help.php?p=${p.id}">Iske baare mein kuch poochna hai?</a></p>
   </div>
 </section>

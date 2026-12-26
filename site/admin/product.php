@@ -7,7 +7,7 @@ if (get('id') !== '' && (!$p || ($sid && (int) $p['seller_id'] !== $sid))) { fla
 $seller = $p && $p['seller_id'] ? q1('SELECT id, name, status FROM sellers WHERE id = ?', [$p['seller_id']]) : null;
 $link = fn($slug) => '/admin/product.php?id=' . rawurlencode($slug);
 // what the team checks before a seller's change goes live
-$look = fn(array $x, array $cs, array $more) => hash('sha256', json_encode([(int) ($x['category_id'] ?? 0), $x['name'], $x['what'], (int) $x['price'], (int) $x['floor'], $x['says'], $x['size'], $x['fits'], $x['sizes'], $x['bg'], $x['eyes'], array_map(fn($c) => [$c['name'], $c['hex'], $c['img']], $cs), $x['origin'], $more]));
+$look = fn(array $x, array $cs, array $more) => hash('sha256', json_encode([(int) ($x['category_id'] ?? 0), $x['name'], $x['what'], (int) $x['price'], (int) $x['floor'], $x['says'], $x['size'], $x['fits'], $x['sizes'], $x['bg'], $x['eyes'], array_map(fn($c) => [$c['name'], $c['hex'], $c['img']], $cs), $x['origin'], $x['material'], $more]));
 
 if (is_post() && $p && !$sid && in_array(post('do'), ['approve', 'refuse'], true)) {
     $ok = post('do') === 'approve'; $note = clip(post('review_note'), 300);
@@ -20,7 +20,7 @@ if (is_post() && $p && !$sid && in_array(post('do'), ['approve', 'refuse'], true
 $slug = fn(string $s) => trim(preg_replace('/[^a-z0-9]+/', '-', strtolower($s)) ?? '', '-') ?: 'item';
 
 // what the form shows: the saved product, or what was just typed if something was wrong
-$v = $p ?? ['name' => '', 'what' => '', 'price' => '', 'floor' => '', 'bg' => 'sky', 'says' => '', 'size' => '', 'fits' => '', 'eyes' => '[0.4,0.3,0.55,0.3,0.06]', 'sizes' => '[]', 'active' => 1, 'category_id' => qv('SELECT id FROM categories WHERE slug = ?', [get('cat')]) ?: null, 'cost' => 0, 'hsn' => '4202', 'gst' => '', 'origin' => 'India'];
+$v = $p ?? ['name' => '', 'what' => '', 'price' => '', 'floor' => '', 'bg' => 'sky', 'says' => '', 'size' => '', 'fits' => '', 'eyes' => '[0.4,0.3,0.55,0.3,0.06]', 'sizes' => '[]', 'active' => 1, 'category_id' => qv('SELECT id FROM categories WHERE slug = ?', [get('cat')]) ?: null, 'cost' => 0, 'hsn' => '4202', 'gst' => '', 'origin' => 'India', 'material' => ''];
 $v['sizes'] = implode(', ', json_decode($v['sizes'], true) ?: []);
 $colours = $p ? q('SELECT * FROM colours WHERE product_id = ? ORDER BY sort, rowid', [$p['id']])->fetchAll() : []; $stock = [];
 $more = $p ? q('SELECT id, img, flat FROM photos WHERE product_id = ? ORDER BY sort, id', [$p['id']])->fetchAll() : [];
@@ -37,7 +37,7 @@ if (is_post() && post('do') === 'delete' && $p) {
     log_act($u, "Deleted {$p['name']}"); flash($p['name'] . ' deleted. Old orders keep their copy.'); redirect('/admin/products.php');
 }
 if (is_post()) {
-    foreach (['name' => 40, 'what' => 60, 'says' => 80, 'size' => 80, 'fits' => 120, 'origin' => 40] as $k => $max) $v[$k] = clip(post($k), $max);
+    foreach (['name' => 40, 'what' => 60, 'says' => 80, 'size' => 80, 'fits' => 120, 'origin' => 40, 'material' => 40] as $k => $max) $v[$k] = clip(post($k), $max);
     $v['price'] = (int) preg_replace('/\D/', '', post('price')); $v['floor'] = (int) preg_replace('/\D/', '', post('floor')); $v['bg'] = isset(TILES[post('bg')]) ? post('bg') : 'sky'; $v['active'] = (int) (post('active') === '1');
     if (!$sid) $v['cost'] = (int) preg_replace('/\D/', '', post('cost'));
     $v['hsn'] = substr((string) preg_replace('/\D/', '', post('hsn')), 0, 8); $v['gst'] = gst_rate(post('gst'));
@@ -86,11 +86,11 @@ if (is_post()) {
         if ($sid && (!$p || $look($v, $colours, array_column($more, 'img')) !== $before || $review === 'refused')) { $review = 'pending'; $note = ''; }
         $v['sizes'] = json_encode($sizes, JSON_UNESCAPED_UNICODE);
         $to = transact(function () use ($p, $v, $sizes, $colours, $more, $slug, $sid, $review, $note, $u) {
-            $vals = [$v['name'], $v['what'], $v['price'], $v['floor'], $v['bg'], $v['says'], $v['size'], $v['fits'], $v['eyes'], $v['sizes'], $v['active'], (int) $v['cost'], $v['hsn'] ?: '4202', $v['gst'], $review, $note, $v['category_id'], $v['origin']];
-            if ($p) { $id = (int) $p['id']; $s = $p['slug']; q('UPDATE products SET name=?, what=?, price=?, floor=?, bg=?, says=?, size=?, fits=?, eyes=?, sizes=?, active=?, cost=?, hsn=?, gst=?, review=?, review_note=?, category_id=?, origin=?, sample=0 WHERE id=?', [...$vals, $id]); }
+            $vals = [$v['name'], $v['what'], $v['price'], $v['floor'], $v['bg'], $v['says'], $v['size'], $v['fits'], $v['eyes'], $v['sizes'], $v['active'], (int) $v['cost'], $v['hsn'] ?: '4202', $v['gst'], $review, $note, $v['category_id'], $v['origin'], $v['material']];
+            if ($p) { $id = (int) $p['id']; $s = $p['slug']; q('UPDATE products SET name=?, what=?, price=?, floor=?, bg=?, says=?, size=?, fits=?, eyes=?, sizes=?, active=?, cost=?, hsn=?, gst=?, review=?, review_note=?, category_id=?, origin=?, material=?, sample=0 WHERE id=?', [...$vals, $id]); }
             else {
                 $s = $base = $slug($v['name']); $n = 2; while (qv('SELECT 1 FROM products WHERE slug = ?', [$s])) $s = $base . '-' . $n++;
-                q('INSERT INTO products (name, what, price, floor, bg, says, size, fits, eyes, sizes, active, cost, hsn, gst, review, review_note, category_id, origin, seller_id, slug, sort) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, (SELECT COALESCE(MAX(sort), -1) + 1 FROM products))', [...$vals, $sid, $s]); $id = (int) db()->lastInsertId();
+                q('INSERT INTO products (name, what, price, floor, bg, says, size, fits, eyes, sizes, active, cost, hsn, gst, review, review_note, category_id, origin, material, seller_id, slug, sort) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?, (SELECT COALESCE(MAX(sort), -1) + 1 FROM products))', [...$vals, $sid, $s]); $id = (int) db()->lastInsertId();
             }
             q('DELETE FROM photos WHERE product_id = ?', [$id]); foreach ($more as $n => $m) q('INSERT INTO photos (product_id, img, flat, sort) VALUES (?, ?, ?, ?)', [$id, $m['img'], $m['flat'], $n]);
             $now = []; foreach (q('SELECT * FROM stock WHERE product_id = ?', [$id])->fetchAll() as $s2) $now[$s2['ckey']][$s2['size']] = $s2;
@@ -135,7 +135,7 @@ head($p ? $p['name'] : 'Add a product', 'products', $u); ?>
       <div class="pair"><?= field('Price (₹)', 'price', $v['price'], 'inputmode="numeric" required') ?><?= field('Lowest price (₹)', 'floor', $v['floor'], 'inputmode="numeric" required', 'The wallet never goes below this.') ?></div>
       <?= field('Its line', 'says', $v['says'], 'maxlength="80" placeholder="Khaali bhi accha lagta hoon."', 'What the product says about itself in the shop.') ?>
       <div class="pair"><?= field('Measurements', 'size', $v['size'], 'maxlength="80" placeholder="11 x 9.4 cm"') ?><?= field('Fits', 'fits', $v['fits'], 'maxlength="120" placeholder="8 cards, notes"') ?></div>
-      <?= field('Made in', 'origin', $v['origin'], 'maxlength="40" placeholder="India"', 'Indian law asks online shops to show the country a product was made in.') ?>
+      <div class="pair"><?= field('Material', 'material', $v['material'], 'maxlength="40" placeholder="Pure leather"', 'Say what it really is. PU is not leather.') ?><?= field('Made in', 'origin', $v['origin'], 'maxlength="40" placeholder="India"', 'Indian law asks online shops to show the country a product was made in.') ?></div>
       <?= field('Sizes to choose from', 'sizes', $v['sizes'], 'placeholder="30, 32, 34"', 'Only for things like belts. Separate with commas, or leave empty.') ?>
       <div class="pair"><?= field('HSN code', 'hsn', $v['hsn'], 'inputmode="numeric" maxlength="8"', '4202 covers wallets, bags and cases. 4203 covers belts.') ?><?= field('GST rate (%)', 'gst', $v['gst'], 'inputmode="decimal"', 'Empty: the shop\'s rate' . (setting('gst_rate') !== '' ? ', ' . h(setting('gst_rate')) . '%' : '') . '. Prices include GST.') ?></div>
       <?php if (!$sid): ?><?= field('Cost price (₹)', 'cost', $v['cost'] ?: '', 'inputmode="numeric"', 'What one piece costs you. Only your team sees it, in Reports and Stock.') ?><?php endif ?>

@@ -30,7 +30,7 @@ function db(): PDO
 }
 
 // To change the database later: raise SCHEMA and add the SQL under the new number.
-const SCHEMA = 7;
+const SCHEMA = 8;
 function migrate(PDO $pdo): void
 {
     if ((int) $pdo->query('PRAGMA user_version')->fetchColumn() >= SCHEMA) return;
@@ -44,6 +44,7 @@ function migrate(PDO $pdo): void
         if ($v < 5) $pdo->exec("ALTER TABLE visitors ADD COLUMN ip TEXT NOT NULL DEFAULT ''; CREATE INDEX visitors_day ON visitors (day)");   // blanked after IP_DAYS
         if ($v < 6) $pdo->exec((string) file_get_contents(__DIR__ . '/schema-6.sql'));   // reviews, part returns, invoices that keep what they said
         if ($v < 7) $pdo->exec((string) file_get_contents(__DIR__ . '/schema-7.sql'));   // tracking steps, exchanges, help, customer logins, stock alerts
+        if ($v < 8) $pdo->exec("ALTER TABLE products ADD COLUMN material TEXT NOT NULL DEFAULT ''; UPDATE products SET material = 'Pure leather'");   // not everything is leather; older products said this on their page
         $pdo->exec('PRAGMA user_version = ' . SCHEMA);
         $pdo->exec('COMMIT');
     } catch (Throwable $e) { $pdo->exec('ROLLBACK'); throw $e; }
