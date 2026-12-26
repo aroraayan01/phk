@@ -35,4 +35,4 @@ Locked out? Run `php bin/set-password.php "new password"`. With one login, the s
 - Fill in the Policies part of Settings, read the five pages, then tick "Show the policy pages".
 - Move the bargaining to the server: the lowest price is still visible to anyone who looks at the page's data. Orders below it are already refused.
 - Send yourself a test order and check that its email arrives.
-- Online payment is not built. Orders are cash on delivery. Courier steps are added by hand on the order page.
+- Online payment is not built. Orders are cash on delivery. Gifts are paid by UPI first (UPI ID in Settings), and somebody records the payment on the order page. Courier steps are added by hand on the order page.

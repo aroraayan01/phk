@@ -1,5 +1,5 @@
 #!/bin/sh
-# Walks three fresh throwaway shops, at the same time, as every kind of person.   PHP=/c/php84/php.exe sh test/walk.sh
+# Walks four fresh throwaway shops, at the same time, as every kind of person.   PHP=/c/php84/php.exe sh test/walk.sh
 cd "$(dirname "$0")/.." || exit 1
 export PHP=${PHP:-php}
 walk() {   # file, port
@@ -13,5 +13,6 @@ walk() {   # file, port
 walk walk.mjs 8183 & A=$!
 walk after.mjs 8184 & B=$!
 walk more.mjs 8185 & C=$!
-wait $A; X=$?; wait $B; Y=$?; wait $C; Z=$?
-exit $((X | Y | Z))
+walk gift.mjs 8186 & D=$!
+wait $A; X=$?; wait $B; Y=$?; wait $C; Z=$?; wait $D; W=$?
+exit $((X | Y | Z | W))

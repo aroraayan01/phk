@@ -11,10 +11,10 @@ $seller = !$sid && (get('seller') === 'own' || isset($sellers[(int) get('seller'
 if ($seller === 'own') $where[] = 'o.seller_id IS NULL'; elseif ($seller !== '') { $where[] = 'o.seller_id = ?'; $args[] = (int) $seller; }
 $state = in_array(get('state'), STATES, true) ? get('state') : ''; if ($state !== '') { $where[] = 'o.state = ?'; $args[] = $state; }
 $kinds = ['real' => 'Real orders', 'test' => 'Test orders']; $kind = isset($kinds[get('kind')]) ? get('kind') : ''; if ($kind !== '') $where[] = 'o.test = ' . ($kind === 'test' ? 1 : 0);
-$needs = to_do(); if ($sid) unset($needs['refund']); $need = isset($needs[get('need')]) ? get('need') : ''; if ($need !== '') $where[] = '(' . $needs[$need][1] . ')';
+$needs = to_do(); if ($sid) unset($needs['refund'], $needs['pay']); $need = isset($needs[get('need')]) ? get('need') : ''; if ($need !== '') $where[] = '(' . $needs[$need][1] . ')';
 $prods = q('SELECT id, name FROM products' . ($sid ? ' WHERE seller_id = ?' : '') . ' ORDER BY name COLLATE NOCASE', $sid ? [$sid] : [])->fetchAll(PDO::FETCH_KEY_PAIR);
 $product = isset($prods[(int) get('product')]) ? get('product') : ''; if ($product !== '') { $where[] = 'EXISTS (SELECT 1 FROM order_items i WHERE i.order_id = o.id AND i.product_id = ?)'; $args[] = (int) $product; }
-if ($find !== '') { $like = '%' . addcslashes($find, '%_\\') . '%'; $where[] = "(o.ref LIKE ? ESCAPE '\\' OR o.name LIKE ? ESCAPE '\\' OR o.phone LIKE ? ESCAPE '\\' OR o.city LIKE ? ESCAPE '\\' OR o.pincode LIKE ? ESCAPE '\\' OR o.coupon LIKE ? ESCAPE '\\')"; array_push($args, $like, $like, $like, $like, $like, $like); }
+if ($find !== '') { $like = '%' . addcslashes($find, '%_\\') . '%'; $where[] = "(o.ref LIKE ? ESCAPE '\\' OR o.name LIKE ? ESCAPE '\\' OR o.phone LIKE ? ESCAPE '\\' OR o.gift_name LIKE ? ESCAPE '\\' OR o.gift_phone LIKE ? ESCAPE '\\' OR o.city LIKE ? ESCAPE '\\' OR o.pincode LIKE ? ESCAPE '\\' OR o.coupon LIKE ? ESCAPE '\\')"; array_push($args, ...array_fill(0, 8, $like)); }
 // the numbers on the tabs follow the other filters, so they are counted before the status is added
 $counts = q('SELECT o.status, COUNT(*) FROM orders o WHERE ' . implode(' AND ', $where) . ' GROUP BY o.status', $args)->fetchAll(PDO::FETCH_KEY_PAIR);
 if ($status !== '') { $where[] = 'o.status = ?'; $args[] = $status; }
@@ -24,9 +24,9 @@ if (get('csv') === '1') {
     log_act($u, 'Downloaded orders' . ($status ? ' (' . STATUSES[$status] . ')' : '') . ($find !== '' ? " matching \"$find\"" : '') . ($from !== '' ? ", $from to $to" : ''));
     header('Content-Type: text/csv; charset=utf-8'); header('Content-Disposition: attachment; filename="orders-' . date('Y-m-d') . '.csv"');
     $f = fopen('php://output', 'w'); fwrite($f, "\xEF\xBB\xBF");
-    fputcsv($f, ['Order', 'Placed', 'Status', 'Test', 'Name', 'Phone', ...($sid ? [] : ['Email']), 'Address', 'Landmark', 'City', 'State', 'Pincode', 'Items', 'Subtotal', 'Coupon', 'Discount', 'Delivery', 'Total', 'Payment', 'Courier', 'Tracking', 'Seller', 'Refunded'], ',', '"', '');
+    fputcsv($f, ['Order', 'Placed', 'Status', 'Test', 'Name', 'Phone', ...($sid ? [] : ['Email']), 'Address', 'Landmark', 'City', 'State', 'Pincode', 'Items', 'Subtotal', 'Coupon', 'Discount', 'Delivery', 'Gift packing', 'Total', 'Payment', 'Courier', 'Tracking', 'Seller', 'Refunded', 'Gift for', 'Their phone', 'Card says'], ',', '"', '');
     foreach (q(ORDER_ROW . $sql . ' ORDER BY o.id DESC', $args) as $o) {
-        $row = [$o['ref'], when($o['created_at'], 'Y-m-d H:i'), STATUSES[$o['status']], $o['test'] ? 'yes' : '', $o['name'], $o['phone'], ...($sid ? [] : [$o['email']]), $o['line'], $o['landmark'], $o['city'], $o['state'], $o['pincode'], $o['what'], $o['subtotal'], $o['coupon'], $o['discount'], $o['delivery'], $o['total'], PAYMENTS[$o['payment']], $o['courier'], $o['tracking'], $o['seller'] ?? '', $o['refund'] ?: ''];
+        $row = [$o['ref'], when($o['created_at'], 'Y-m-d H:i'), STATUSES[$o['status']], $o['test'] ? 'yes' : '', ...($sid && $o['gift'] ? ['', ''] : [$o['name'], $o['phone']]), ...($sid ? [] : [$o['email']]), $o['line'], $o['landmark'], $o['city'], $o['state'], $o['pincode'], $o['what'], $o['subtotal'], $o['coupon'], $o['discount'], $o['delivery'], $o['gift_fee'], $o['total'], PAYMENTS[$o['payment']], $o['courier'], $o['tracking'], $o['seller'] ?? '', $o['refund'] ?: '', $o['gift_name'], $o['gift_phone'], $o['gift_note']];
         // a cell starting with = + - @ would run as a formula in Excel
         fputcsv($f, array_map(fn($c) => preg_match('/^[=+\-@\t\r]/', (string) $c) ? "'" . $c : $c, $row), ',', '"', '');
     }

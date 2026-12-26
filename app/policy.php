@@ -43,18 +43,18 @@ $names = ['returns' => 'Returns and refunds', 'shipping' => 'Shipping', 'privacy
 <h2>Cancel before it ships</h2>
 <p>Open <a href="order.html">your order page</a> and press "Order cancel kar". It costs nothing. Once the order has shipped, the button goes away and the steps below apply.</p>
 <h2>Damaged, faulty or wrong item</h2>
-<p>Tell us within <?= $d($report) ?> of delivery and send a photo. We pay for the return courier and give you a replacement or a full refund. If everything in the order was damaged or wrong, that includes the delivery charge you paid.</p>
+<p>Tell us within <?= $d($report) ?> of delivery and send a photo. We pay for the return courier and give you a replacement or a full refund. If everything in the order was damaged or wrong, that includes the delivery and gift packing charges you paid.</p>
 <h2>Changed your mind</h2>
 <?php if ($days): ?>
 <p>You can return an item within <?= $d($days) ?> of delivery. This covers bargained prices too.</p>
-<ul><li>It must be unused, with its original packing.</li><li><?= setting('return_courier') === 'us' ? 'We pay for the return courier.' : 'You pay for the return courier.' ?></li><?= $fee ? '<li>The delivery charge you paid on the order is not refunded.</li>' : '' ?></ul>
+<ul><li>It must be unused, with its original packing.</li><li><?= setting('return_courier') === 'us' ? 'We pay for the return courier.' : 'You pay for the return courier.' ?></li><?= $fee ? '<li>The delivery charge you paid on the order is not refunded.</li>' : '' ?><li>If it was a gift, the gift packing charge is not refunded.</li></ul>
 <?php else: ?><p>We do not take items back for a change of mind. Please check the size and colour before you order.</p><?php endif ?>
 <h2>How to return something</h2>
 <p>Open <a href="order.html">your order page</a> and press "Return ya badalna hai?". You can choose which items to send back, and whether you want the money or another colour or size of the same thing. Or message <?= $wa ?> or write to <?= $mail ?> with your order number and the reason. We will tell you where to send it or arrange a pickup. Please don't send anything back before you hear from us.</p>
 <h2>Exchanges</h2>
 <p>An exchange costs the same as what you bought, even if you bargained. We send the new one after the old one reaches us. If that colour or size has sold out by then, you get your money back.</p>
 <h2>When you get the money</h2>
-<p>We check the item when it reaches us and send the refund within <?= $d($refund, 'working day') ?> of that. You paid in cash, so we refund by UPI or bank transfer to an account you choose. Your order page shows the date we promised and, once it is sent, the amount and the reference.</p>
+<p>We check the item when it reaches us and send the refund within <?= $d($refund, 'working day') ?> of that. We refund by UPI or bank transfer to an account you choose. For a gift, the money goes back to the person who bought it. Your order page shows the date we promised and, once it is sent, the amount and the reference.</p>
 
 <?php elseif ($page === 'shipping'): ?>
 <h2>Where we deliver</h2>
@@ -67,6 +67,8 @@ $names = ['returns' => 'Returns and refunds', 'shipping' => 'Shipping', 'privacy
 <p>When your order ships, the courier name and tracking number appear on <a href="order.html">your order page</a>, with the day it should arrive. You need your order number and mobile number to open it. If you gave your email, you can also see all your orders in <a href="account.html">your account</a>.</p>
 <h2>Cash on delivery</h2>
 <p>Pay the courier in cash when the parcel arrives. If nobody is home or the courier can't reach you, the parcel comes back to us and we cancel the order.</p>
+<h2>Gifts</h2>
+<p>You can send an order to somebody else as a gift.<?= ($gf = (int) setting('gift_fee')) ? ' Gift packing costs ' . rs($gf) . ' an order.' : '' ?> We don't tell them what is coming or show the price in the parcel, and your message goes on a card. You pay by UPI before we pack it, so the courier collects nothing from them. The courier may call or message them to deliver it.</p>
 <h2>Parcel looks damaged?</h2>
 <p>Take photos before you open it and <a href="returns.php">tell us</a>.</p>
 
@@ -74,6 +76,7 @@ $names = ['returns' => 'Returns and refunds', 'shipping' => 'Shipping', 'privacy
 <p><?= $shop ?> runs this shop and is responsible for the information you give us here.</p>
 <h2>What we collect</h2>
 <ul><li><b>When you order:</b> your name, mobile number, delivery address, what you bought and, if you add it, your email.</li>
+<li><b>If you send a gift:</b> the name, mobile number and address of the person who gets it, and the message for the card. We use them only to deliver the gift and handle a return.</li>
 <li><b>If you join the opening list:</b> your mobile number and what is in your bag. We use it once, to tell you the shop is open, then delete the list.</li>
 <li><b>If you ask to return something:</b> the reason, and the UPI ID you give us for the refund.</li>
 <li><b>If you ask for help:</b> your name, mobile number, email if you add it, and what you write to us.</li>
@@ -82,7 +85,7 @@ $names = ['returns' => 'Returns and refunds', 'shipping' => 'Shipping', 'privacy
 <li><b>If you review something you bought:</b> your stars and your words. We show them on the product page with your first name and city.</li>
 <li><b>Automatically:</b> your internet (IP) address, which we save with your order and use to block misuse.</li>
 <li><b>While you look around:</b> a random number your browser keeps, the page you are on, which products you open, how much is in your bag, the site you came from, the kind of device, and your IP address. We use it to count visitors, see which products people like and spot misuse. We do not put your name with it. We delete the IP address after <?= IP_DAYS ?> days and the rest after <?= VISIT_DAYS ?> days.</li></ul>
-<p>We do not ask for card details. Orders are paid in cash.</p>
+<p>We do not ask for card details. Orders are paid in cash, and gifts by UPI.</p>
 <h2>Why we use it</h2>
 <p>To deliver your order, talk to you about it, handle returns, stop fake orders and keep the records the law asks for. We do not sell your information or use it for ads.</p>
 <h2>Who else sees it</h2>

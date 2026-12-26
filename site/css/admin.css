@@ -114,3 +114,5 @@ form.inline{display:inline}
 details.card form{margin-top:12px}
 .extra{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:14px}.extra label{width:104px;font-size:14px;font-weight:600}.extra img{width:104px;height:116px;object-fit:contain;background:#f4eff0;border-radius:10px}.extra span{display:flex;gap:6px;align-items:center;margin-top:4px}
 .talk li.us{border-left:5px solid #ffd23f;padding-left:12px}b.bad{color:#d3134a}
+.pill.gift{background:#ffd3e0}.says{background:#fff3c4;border-radius:12px;padding:12px 14px 9px;margin:0 0 14px;overflow-wrap:anywhere}
+@media print{.slip.gift .n,.slip.gift .cost{display:none}.says{background:none;border:1px dashed #000}}

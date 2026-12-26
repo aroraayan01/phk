@@ -12,6 +12,21 @@ if (is_post()) {
             if (!in_array($o['status'], ['cancelled', 'returned'], true)) foreach (q('SELECT product_id, ckey, size, qty FROM order_items WHERE order_id = ? AND product_id IS NOT NULL', [$id])->fetchAll() as $i) stock_move((int) $i['product_id'], $i['ckey'], $i['size'], (int) $i['qty'], 'Test order deleted', $o['ref'], $u['name']);
         });
         q('DELETE FROM orders WHERE id = ?', [$id]); log_act($u, "Deleted test order {$o['ref']}"); flash('Test order deleted.'); redirect('/admin/orders.php');
+    } elseif (post('do') === 'paid' && !$sid && gift_unpaid($o) && in_array($o['status'], ['new', 'cancelled'], true)) {
+        $how = clip(post('how'), 120); $on = is_day(post('on')) && post('on') <= date('Y-m-d') ? post('on') : date('Y-m-d'); $all = [];
+        transact(function () use ($o, $how, $on, $u, &$all) {   // one payment covers every parcel of that checkout
+            $all = $o['status'] === 'new' ? q("SELECT id, status, ref FROM orders WHERE payment = 'upi' AND paid_on = '' AND status = 'new' AND (id = ? OR (basket = ? AND basket <> ''))", [$o['id'], $o['basket']])->fetchAll() : [$o];
+            foreach ($all as $x) {
+                q('UPDATE orders SET paid_on = ?, paid_note = ?, eta = ? WHERE id = ?', [$on, $how, $x['status'] === 'new' ? eta_now() : '', $x['id']]);
+                q("INSERT INTO order_events (order_id, status, kind, note, by_who) VALUES (?, ?, 'paid', ?, ?)", [$x['id'], $x['status'], $how, $u['name']]);
+            }
+        });
+        log_act($u, "Recorded the payment for gift {$o['ref']}", $here);
+        if ($o['status'] === 'new') {
+            send_mail($o['email'], "Paise mil gaye, {$o['ref']}", "{$o['name']}, paise mil gaye. {$o['gift_name']} ka gift ab pack hoga. Unhe hum kuch nahi batayenge.\n\nhttps://pagalhaikya.com/order.html?t={$o['token']}\n\nPagal Hai Kya?\n");
+            foreach ($all as $x) if ($e = qv('SELECT s.email FROM orders o JOIN sellers s ON s.id = o.seller_id WHERE o.id = ?', [$x['id']])) send_mail((string) $e, "Gift {$x['ref']} is paid", "You can pack and ship it now.\n\nhttps://pagalhaikya.com/admin/order.php?ref={$x['ref']}\n");
+        }
+        flash($o['status'] === 'new' ? 'Payment recorded. You can confirm and pack it now.' : 'Payment recorded. This order was cancelled, so it has to be refunded.');
     } elseif (post('do') === 'refund' && can('money', $u) && !$sid) {
         if (!can_refund($o)) { flash('There is nothing to refund. The customer never paid for this one.', 'bad'); redirect($here); }
         $amt = (int) preg_replace('/\D/', '', post('amount')); $on = preg_match('/^\d{4}-\d{2}-\d{2}$/', post('on')) ? post('on') : date('Y-m-d');
@@ -31,9 +46,10 @@ if (is_post()) {
         $bad = match (true) { mb_strlen($a['name']) < 2 => 'Enter a name.', $a['phone'] === '' => 'Enter a 10 digit mobile number.', mb_strlen($a['line']) < 6 => 'Enter the full address.', mb_strlen($a['city']) < 2 => 'Enter the city.',
             !in_array($a['state'], STATES, true) => 'Choose the state.', !preg_match('/^[1-9]\d{5}$/', $a['pincode']) => 'Enter a 6 digit pincode.', pin_blocked($a['pincode']) => 'The shop does not deliver to that pincode.', default => '' };
         if ($bad !== '') { flash($bad, 'bad'); redirect($here); }
+        if ($o['gift']) { $a = ['gift_name' => $a['name'], 'gift_phone' => $a['phone']] + array_slice($a, 2); }   // the buyer's own name and number stay
         $was = array_diff_assoc(array_intersect_key($o, $a), $a);
         if ($was) transact(function () use ($id, $a, $o, $was, $u) {
-            q('UPDATE orders SET name = ?, phone = ?, line = ?, landmark = ?, city = ?, state = ?, pincode = ? WHERE id = ?', [...array_values($a), $id]);
+            q('UPDATE orders SET ' . implode(', ', array_map(fn($k) => "$k = ?", array_keys($a))) . ' WHERE id = ?', [...array_values($a), $id]);
             q("INSERT INTO order_events (order_id, status, kind, note, by_who) VALUES (?, ?, 'note', ?, ?)", [$id, $o['status'], 'Address corrected. Before: ' . implode(', ', array_filter($was)), $u['name']]);
         });
         if ($was) log_act($u, "Corrected the address on {$o['ref']}", $here); flash($was ? 'Address saved.' : 'Nothing changed.');
@@ -91,13 +107,16 @@ $seller = $o['seller_id'] ? q1('SELECT * FROM sellers WHERE id = ?', [$o['seller
 $others = $o['basket'] !== '' ? q("SELECT ref, seller_id, split_from FROM orders WHERE basket = ? AND id <> ? AND ref <> ? AND (split_from = '' OR split_from = ?)" . ($sid ? ' AND seller_id = ?' : ''), [$o['basket'], $id, $o['split_from'], $o['ref'], ...($sid ? [$sid] : [])])->fetchAll() : [];
 $parts = array_filter($others, fn($x) => $x['split_from'] !== ''); $others = array_filter($others, fn($x) => $x['split_from'] === '');
 $moves = MOVES[$o['status']]; $order = array_keys(STATUSES); $back = fn($to) => !in_array($to, ['cancelled', 'returned'], true) && array_search($to, $order) < array_search($o['status'], $order);
+$gift = (bool) $o['gift']; $wait = gift_unpaid($o); $for = $gift ? ['name' => $o['gift_name'], 'phone' => $o['gift_phone']] : ['name' => $o['name'], 'phone' => $o['phone']];
+if ($wait) $moves = array_diff($moves, ['confirmed', 'shipped']);
 $mark = ['confirmed' => 'Confirm order', 'shipped' => 'Mark as shipped', 'delivered' => 'Mark as delivered', 'cancelled' => 'Cancel order', 'returned' => 'Mark as returned', 'return_asked' => 'Customer wants to return it'];
 $fees = array_sum(array_column($items, 'fee'));
 head($o['ref'], 'orders', $u); ?>
-<div class="top noprint"><h1><?= h($o['ref']) ?> <?= pill($o['status']) ?><?= $o['test'] ? ' <span class="pill test">Test</span>' : '' ?></h1>
+<div class="top noprint"><h1><?= h($o['ref']) ?> <?= pill($o['status']) ?><?= $o['test'] ? ' <span class="pill test">Test</span>' : '' ?><?= $gift ? ' <span class="pill gift">Gift</span>' : '' ?></h1>
   <div class="row"><?php if (in_array($o['status'], ['confirmed', 'shipped', 'delivered', 'return_asked', 'returned'], true) || $o['test']): ?><a class="btn" href="/admin/invoice.php?ref=<?= h($o['ref']) ?>" target="_blank" rel="noopener">Invoice</a><?php endif ?><button class="btn" onclick="print()">Print packing slip</button></div></div>
 <p class="noprint"><?= when($o['created_at']) ?><?= $seller ? ' · Ships from <b>' . h($seller['name']) . '</b>' . (!$sid && can('sellers', $u) ? ' (<a href="/admin/seller.php?id=' . $seller['id'] . '">seller</a>)' : '') : '' ?></p>
 <?php if (!$sid && $o['ip'] !== ''): ?><p class="noprint"><small>Ordered from IP address <span class="ip"><?= h($o['ip']) ?></span></small></p><?php endif ?>
+<?php if ($gift): ?><p class="flash <?= $wait ? 'warn' : '' ?> noprint">A surprise for <b><?= h($o['gift_name']) ?></b>. <?= $wait ? ($o['status'] === 'cancelled' ? 'It was never paid for. ' : 'Not paid for yet, so don\'t pack it. ') : 'Gift pack it and leave the invoice and price tags out. ' ?><?= $sid ? 'Don\'t call them. For questions, write to the shop.' : 'Don\'t call or message them. Talk to ' . h($o['name']) . ', who bought it.' ?></p><?php endif ?>
 <?php if ($others): ?><p class="flash noprint">Placed together with <?= implode(', ', array_map(fn($x) => '<a href="/admin/order.php?ref=' . h($x['ref']) . '">' . h($x['ref']) . '</a>', $others)) ?>. Each parcel is its own order.</p><?php endif ?>
 <?php if ($o['status'] === 'return_asked' || $o['return_reason'] !== ''): ?><div class="flash warn noprint">Return reason: <b><?= h(RETURN_WHY[$o['return_reason']] ?? $o['return_reason']) ?></b><?= $o['refund_to'] !== '' && !$sid ? '<br>Refund to UPI: <b>' . h($o['refund_to']) . '</b>' : '' ?></div><?php endif ?>
 <?php if ($o['want'] === 'exchange'): $wants = qv('SELECT c.name FROM order_items i JOIN colours c ON c.product_id = i.product_id AND c.ckey = ? WHERE i.order_id = ?', [$o['want_ckey'], $id]) ?: $o['want_ckey']; ?><p class="flash warn noprint">They want an exchange: <b><?= h($wants . ($o['want_size'] !== '' ? ', size ' . $o['want_size'] : '')) ?></b>.<?= $o['exchange_ref'] !== '' ? ' Sent as <a href="/admin/order.php?ref=' . h($o['exchange_ref']) . '">' . h($o['exchange_ref']) . '</a>.' : '' ?></p><?php endif ?>
@@ -106,24 +125,33 @@ head($o['ref'], 'orders', $u); ?>
 <?php if ($o['split_from'] !== ''): ?><p class="flash noprint">These pieces were taken out of <a href="/admin/order.php?ref=<?= h($o['split_from']) ?>"><?= h($o['split_from']) ?></a> for a return. The invoice covers both.</p><?php endif ?>
 <div class="cols">
   <section>
-    <div class="card slip">
+    <div class="card slip<?= $gift ? ' gift' : '' ?>">
       <div class="printonly"><h1><?= h($seller['name'] ?? (setting('business_name') ?: 'Pagal Hai Kya')) ?></h1><p><?= nl2br(h($seller ? $seller['address'] : setting('business_address'))) ?><?= ($g = $seller ? $seller['gstin'] : setting('gstin')) !== '' ? '<br>GSTIN ' . h($g) : '' ?></p><p>Order <b><?= h($o['ref']) ?></b>, <?= when($o['created_at'], 'j M Y') ?></p></div>
       <table><tbody><?php foreach ($items as $i): ?>
-        <tr><td class="pic"><img src="/<?= h($i['img']) ?>" alt=""></td><td><b><?= h($i['name']) ?></b> <?= h($i['what']) ?><br><small><?= h($i['colour'] . ($i['size'] !== '' ? ', size ' . $i['size'] : '')) ?><?= $i['sku'] !== '' ? ' · SKU ' . h($i['sku']) : '' ?></small></td>
+        <tr><td class="pic"><img src="/<?= h($i['img']) ?>" alt=""></td><td><b><?= h($i['name']) ?></b> <?= h($i['what']) ?><br><small><?= h($i['colour'] . ($i['size'] !== '' ? ', size ' . $i['size'] : '')) ?><?= $i['sku'] !== '' ? ' · SKU ' . h($i['sku']) : '' ?></small><?= $gift ? '<b class="printonly">Pieces: ' . $i['qty'] . '</b>' : '' ?></td>
           <td class="n"><?= $i['qty'] ?> x <?= rs((int) $i['unit_price']) ?><?php if ($i['unit_price'] < $i['list_price']): ?><br><small>Bargained from <?= rs((int) $i['list_price']) ?></small><?php endif ?></td><td class="n"><b><?= rs($i['qty'] * $i['unit_price']) ?></b></td></tr><?php endforeach ?>
-        <?php if ($o['discount']): ?><tr><td></td><td>Coupon <?= h($o['coupon']) ?></td><td></td><td class="n">-<?= rs((int) $o['discount']) ?></td></tr><?php endif ?>
-        <tr><td></td><td>Delivery</td><td></td><td class="n"><?= $o['delivery'] ? rs((int) $o['delivery']) : 'Free' ?></td></tr>
-        <tr class="sum"><td></td><td><?= $o['payment'] !== 'cod' ? 'Already paid, collect nothing' : (in_array($o['status'], ['cancelled', 'returned'], true) ? 'Total' : (was_paid($o) ? 'Paid in cash' : 'Collect in cash')) ?></td><td></td><td class="n"><?= rs((int) $o['total']) ?></td></tr></tbody></table>
+        <?php if ($o['discount']): ?><tr class="cost"><td></td><td>Coupon <?= h($o['coupon']) ?></td><td></td><td class="n">-<?= rs((int) $o['discount']) ?></td></tr><?php endif ?>
+        <?php if ($o['gift_fee']): ?><tr class="cost"><td></td><td>Gift packing</td><td></td><td class="n"><?= rs((int) $o['gift_fee']) ?></td></tr><?php endif ?>
+        <tr class="cost"><td></td><td>Delivery</td><td></td><td class="n"><?= $o['delivery'] ? rs((int) $o['delivery']) : 'Free' ?></td></tr>
+        <tr class="sum cost"><td></td><td><?= $gift && $o['payment'] === 'upi' ? ($wait ? 'Not paid yet' : 'Paid by UPI on ' . date('j M', strtotime($o['paid_on'])) . ', collect nothing') : '' ?><?= $gift && $o['payment'] === 'upi' ? '' : ($o['payment'] !== 'cod' ? 'Already paid, collect nothing' : (in_array($o['status'], ['cancelled', 'returned'], true) ? 'Total' : (was_paid($o) ? 'Paid in cash' : 'Collect in cash'))) ?></td><td></td><td class="n"><?= rs((int) $o['total']) ?></td></tr></tbody></table>
       <div class="printonly"><p>Deliver to</p></div>
-      <p class="addr"><b><?= h($o['name']) ?></b><br><?= h($o['line']) ?><?= $o['landmark'] !== '' ? '<br>Near ' . h($o['landmark']) : '' ?><br><?= h($o['city']) ?>, <?= h($o['state']) ?> <?= h($o['pincode']) ?><br><?= h($o['phone']) ?><?= $o['email'] !== '' && !$sid ? '<span class="noprint"><br>' . h($o['email']) . '</span>' : '' ?></p>
-      <p class="noprint row"><a class="btn" href="tel:+91<?= h($o['phone']) ?>">Call</a><a class="btn" target="_blank" rel="noopener" href="https://wa.me/91<?= h($o['phone']) ?>?text=<?= rawurlencode(wa_text($o)) ?>">WhatsApp</a><?php if (!$sid && can('customers', $u)): ?><a class="link" href="/admin/customers.php?q=<?= h($o['phone']) ?>">Their other orders</a><?php endif ?></p>
+      <p class="addr"><b><?= h($for['name']) ?></b><br><?= h($o['line']) ?><?= $o['landmark'] !== '' ? '<br>Near ' . h($o['landmark']) : '' ?><br><?= h($o['city']) ?>, <?= h($o['state']) ?> <?= h($o['pincode']) ?><br><?= h($for['phone']) ?><?= $o['email'] !== '' && !$sid && !$gift ? '<span class="noprint"><br>' . h($o['email']) . '</span>' : '' ?></p>
+      <?php if ($gift && $o['gift_note'] !== ''): ?><p class="says"><small>Write this on the card</small><br><b><?= h($o['gift_note']) ?></b></p><?php endif ?>
+      <?php if ($gift && !$sid): ?><p class="noprint"><small>Bought by</small><br><b><?= h($o['name']) ?></b><br><?= h($o['phone']) ?><?= $o['email'] !== '' ? '<br>' . h($o['email']) : '' ?></p><?php endif ?>
+      <?php if (!$gift || !$sid): ?><p class="noprint row"><a class="btn" href="tel:+91<?= h($o['phone']) ?>">Call</a><a class="btn" target="_blank" rel="noopener" href="https://wa.me/91<?= h($o['phone']) ?>?text=<?= rawurlencode(wa_text($o)) ?>">WhatsApp</a><?php if (!$sid && can('customers', $u)): ?><a class="link" href="/admin/customers.php?q=<?= h($o['phone']) ?>">Their other orders</a><?php endif ?></p><?php endif ?>
     </div>
-    <?php if ($seller && ($sid || can('money', $u) || can('sellers', $u))): $earn = (int) $o['subtotal'] - $fees + (int) $o['delivery']; ?>
-    <div class="card noprint"><h2>Seller's share</h2><p>Items <?= rs((int) $o['subtotal']) ?>, commission −<?= rs($fees) ?><?= $o['delivery'] ? ', delivery +' . rs((int) $o['delivery']) : '' ?> = <b><?= rs($earn) ?></b>. <?= $o['discount'] ? 'The coupon is paid by the shop. ' : '' ?>It counts once the order is delivered.</p></div>
+    <?php if ($seller && ($sid || can('money', $u) || can('sellers', $u))): $earn = (int) $o['subtotal'] - $fees + (int) $o['delivery'] + (int) $o['gift_fee']; ?>
+    <div class="card noprint"><h2>Seller's share</h2><p>Items <?= rs((int) $o['subtotal']) ?>, commission −<?= rs($fees) ?><?= $o['delivery'] ? ', delivery +' . rs((int) $o['delivery']) : '' ?><?= $o['gift_fee'] ? ', gift packing +' . rs((int) $o['gift_fee']) : '' ?> = <b><?= rs($earn) ?></b>. <?= $o['discount'] ? 'The coupon is paid by the shop. ' : '' ?>It counts once the order is delivered.</p></div>
     <?php endif ?>
   </section>
   <aside class="noprint">
-    <div class="card"><h2>Next step</h2>
+    <?php if ($wait && !$sid && in_array($o['status'], ['new', 'cancelled'], true)): $due = $o['status'] === 'new' ? gift_due($o) : (int) $o['total']; ?>
+    <form method="post" class="card"><h2>Payment</h2><?= csrf_field() ?><input type="hidden" name="do" value="paid">
+      <p><?= $o['status'] === 'new' ? 'Waiting for <b>' . rs($due) . '</b> from ' . h($o['name']) . ($due > (int) $o['total'] ? ', for all the parcels of this checkout' : '') . '. Check your bank or UPI app before you press this.' : 'If ' . h($o['name']) . ' had already sent the ' . rs($due) . ', record it here so it can be refunded.' ?></p>
+      <?php if ($o['status'] === 'new' && setting('upi_id') === ''): ?><p><small>There is no UPI ID in Settings, so the buyer is waiting for you to send payment details. The WhatsApp button starts that message.</small></p><?php endif ?>
+      <div class="pair"><?= field('Came on', 'on', date('Y-m-d'), 'type="date" max="' . date('Y-m-d') . '" required') ?><?= field('Reference', 'how', '', 'maxlength="120" placeholder="Optional"') ?></div><button class="btn red">Payment received</button></form>
+    <?php endif ?>
+    <div class="card"><h2>Next step</h2><?= $wait && $o['status'] === 'new' ? '<p>' . ($sid ? 'The shop is waiting for the payment. You can pack it after that.' : 'It can be confirmed once the payment is recorded.') . '</p>' : '' ?>
       <?php if ($o['status'] === 'returned' && $o['want'] === 'exchange' && $o['exchange_ref'] === ''): ?>
       <form method="post" class="step"><?= csrf_field() ?><input type="hidden" name="do" value="exchange"><p>The old one is back. Send <b><?= h($wants . ($o['want_size'] !== '' ? ', size ' . $o['want_size'] : '')) ?></b>.</p><button class="btn red">Make the replacement order</button></form>
       <?php elseif (!$moves): ?><p>This order is closed.</p><?php endif;
@@ -159,18 +187,18 @@ head($o['ref'], 'orders', $u); ?>
     <form method="post" class="card"><h2>Refund</h2><?= csrf_field() ?><input type="hidden" name="do" value="refund">
       <?php if (($by = refund_by($o)) !== ''): ?><p class="flash <?= $by < date('Y-m-d') ? 'bad' : 'warn' ?>">Promised by <b><?= date('j M', strtotime($by)) ?></b><?= $by < date('Y-m-d') ? ', which has passed' : '' ?>. <?= $o['refund_to'] === '' ? 'They have not given a UPI ID yet.' : '' ?></p><?php endif ?>
       <?php if ($o['refund']): ?><p class="flash">Refunded <b><?= rs((int) $o['refund']) ?></b> on <?= h(date('j M Y', strtotime($o['refunded_on']))) ?><?= $o['refund_note'] !== '' ? ', ' . h($o['refund_note']) : '' ?>.</p><p><small>Saving again replaces it.</small></p><?php endif ?>
-      <p><small>Cash on delivery money comes back by UPI or bank transfer. Send it first, then write it down here.<?= $due < (int) $o['total'] ? ' The delivery charge is left out, as the returns policy says.' : '' ?></small></p>
+      <p><small><?= $gift ? 'The money goes back to the buyer' : 'Cash on delivery money comes back' ?> by UPI or bank transfer. Send it first, then write it down here.<?= $due < (int) $o['total'] ? ' The delivery' . ($o['gift_fee'] ? ' and gift packing' : '') . ' charge is left out, as the returns policy says.' : '' ?></small></p>
       <div class="pair"><?= field('Amount (₹)', 'amount', $o['refund'] ?: $due, 'inputmode="numeric" required') ?><?= field('Sent on', 'on', $o['refunded_on'] ?: date('Y-m-d'), 'type="date" required') ?></div>
       <?= field('How', 'how', $o['refund_note'], 'maxlength="120" placeholder="UPI, reference 4012..."') ?><button class="btn">Save refund</button></form>
     <?php endif ?>
     <?php if (!$sid && in_array($o['status'], ['new', 'confirmed'], true)): ?>
     <details class="card"><summary>Correct the address</summary><form method="post"><?= csrf_field() ?><input type="hidden" name="do" value="address">
-      <?= field('Name', 'name', $o['name'], 'maxlength="80" required'), field('Mobile', 'phone', $o['phone'], 'inputmode="numeric" required'), field('Address', 'line', $o['line'], 'maxlength="200" required'), field('Landmark (optional)', 'landmark', $o['landmark'], 'maxlength="100"') ?>
+      <?= field($gift ? 'Who gets it' : 'Name', 'name', $for['name'], 'maxlength="80" required'), field($gift ? 'Their mobile' : 'Mobile', 'phone', $for['phone'], 'inputmode="numeric" required'), field('Address', 'line', $o['line'], 'maxlength="200" required'), field('Landmark (optional)', 'landmark', $o['landmark'], 'maxlength="100"') ?>
       <div class="pair"><?= field('City', 'city', $o['city'], 'maxlength="60" required'), field('Pincode', 'pincode', $o['pincode'], 'inputmode="numeric" maxlength="6" required') ?></div>
       <label class="f"><span>State</span><select name="state"><?php foreach (STATES as $st): ?><option <?= $st === $o['state'] ? 'selected' : '' ?>><?= h($st) ?></option><?php endforeach ?></select></label><button class="btn">Save address</button></form></details>
     <?php endif ?>
     <form method="post" class="card"><?= csrf_field() ?><input type="hidden" name="do" value="note"><label class="f"><span>Private note</span><textarea name="note" rows="3"><?= h($o['note']) ?></textarea><small><?= $o['seller_id'] ? 'The seller and the shop team see this.' : 'Only your team sees this.' ?></small></label><button class="btn">Save note</button></form>
-    <div class="card"><h2>History</h2><ul class="log"><?php foreach ($events as $e): ?><li><b><?= h($e['kind'] === 'note' ? 'Note' : (STEPS[$e['status']][$e['kind']][0] ?? STATUSES[$e['status']] ?? $e['status'])) ?></b> <?= h($e['note']) ?><br><small><?= when($e['at']) ?>, <?= h($e['by_who']) ?></small></li><?php endforeach ?></ul></div>
+    <div class="card"><h2>History</h2><ul class="log"><?php foreach ($events as $e): ?><li><b><?= h($e['kind'] === 'note' ? 'Note' : ($e['kind'] === 'paid' ? 'Payment received' : (STEPS[$e['status']][$e['kind']][0] ?? STATUSES[$e['status']] ?? $e['status']))) ?></b> <?= h($e['note']) ?><br><small><?= when($e['at']) ?>, <?= h($e['by_who']) ?></small></li><?php endforeach ?></ul></div>
     <?php if ($o['test'] && !$sid): ?><form method="post" onsubmit="return confirm('Delete this test order?')"><?= csrf_field() ?><input type="hidden" name="do" value="delete"><button class="link">Delete this test order</button></form><?php endif ?>
   </aside>
 </div>

@@ -41,7 +41,7 @@ function add_step(array $o, string $kind, string $note, string $by): ?string
     if (!$s) return 'That step does not fit where the order is now.';
     q('INSERT INTO order_events (order_id, status, kind, note, by_who) VALUES (?, ?, ?, ?, ?)', [$o['id'], $o['status'], $kind, $note, $by]);
     if ($kind !== 'hub') send_mail($o['email'], "{$s[1]}, {$o['ref']}", "{$o['name']}, " . match ($kind) {
-        'out' => 'tera order aaj pahunch raha hai.' . ($o['payment'] === 'cod' ? ' Cash ready rakhna: ' . rs((int) $o['total']) . '.' : ''), 'missed' => 'delivery wala aaya tha, par order diya nahi ja saka. Phone paas rakh, phir aayega.',
+        'out' => 'tera order aaj pahunch raha hai.' . ($o['payment'] === 'cod' ? ' Cash ready rakhna: ' . rs((int) $o['total']) . '.' : ''), 'missed' => 'delivery wala aaya tha, par order diya nahi ja saka. ' . ($o['gift'] ? 'Phir try karega.' : 'Phone paas rakh, phir aayega.'),
         'approved' => 'tera return manzoor ho gaya.', 'pickup' => 'courier wapas lene aayega.', 'picked' => 'tera return nikal gaya hai. Humein milte hi bata denge.' }
         . ($note !== '' ? "\n\n$note" : '') . "\n\nhttps://pagalhaikya.com/order.html?t={$o['token']}\n\nPagal Hai Kya?\n");
     return null;
@@ -70,7 +70,7 @@ function journey(array $o): array
     $say = ['new' => 'Order mila', 'confirmed' => 'Pack ho raha hai', 'shipped' => 'Nikal gaya', 'delivered' => 'Pahunch gaya', 'return_asked' => $o['want'] === 'exchange' ? 'Badalne ko bola' : 'Return maanga', 'cancelled' => 'Cancel ho gaya', 'returned' => was_paid($o) ? 'Humein wapas mil gaya' : 'Wapas aa gaya'];
     $go = []; $was = '';
     foreach (q('SELECT status, kind, note, by_who, at FROM order_events WHERE order_id = ? ORDER BY id', [$o['id']]) as $e) {
-        if ($e['kind'] !== '') { if (isset(STEPS[$e['status']][$e['kind']])) $go[] = ['key' => $e['kind'], 'title' => STEPS[$e['status']][$e['kind']][1], 'note' => $e['note'], 'at' => $e['at']]; elseif ($e['kind'] === 'kept') { $go[] = ['key' => 'kept', 'title' => 'Return rehne diya', 'note' => '', 'at' => $e['at']]; $was = 'delivered'; } continue; }
+        if ($e['kind'] !== '') { if (isset(STEPS[$e['status']][$e['kind']])) $go[] = ['key' => $e['kind'], 'title' => STEPS[$e['status']][$e['kind']][1], 'note' => $e['note'], 'at' => $e['at']]; elseif ($e['kind'] === 'kept') { $go[] = ['key' => 'kept', 'title' => 'Return rehne diya', 'note' => '', 'at' => $e['at']]; $was = 'delivered'; } elseif ($e['kind'] === 'paid') $go[] = ['key' => 'paid', 'title' => 'Paise mil gaye', 'note' => '', 'at' => $e['at']]; continue; }
         if ($e['status'] === $was) continue;   // a note to the team, from before notes had their own mark
         if ($was === 'return_asked' && $e['status'] === 'delivered') $go[] = ['key' => 'refused', 'title' => 'Return nahi ho paya', 'note' => $e['note'], 'at' => $e['at']];
         else {
@@ -88,7 +88,7 @@ function journey(array $o): array
     if ($out) $out[count($out) - 1]['state'] = 'now';
     $has = array_column($go, 'key'); $next = [];
     $order = eta_say($o); if ($order !== '' && $order !== 'aaj') $order .= ' tak';
-    if ($o['status'] === 'new') $next = [['Pack hoga', ''], ['Niklega', ''], ['Pahunchega', $order]];
+    if ($o['status'] === 'new') $next = [...(gift_unpaid($o) ? [['Tere paise aayenge', 'Uske baad hi pack karenge']] : []), ['Pack hoga', ''], ['Niklega', ''], ['Pahunchega', $order]];
     if ($o['status'] === 'confirmed') $next = [['Niklega', ''], ['Pahunchega', $order]];
     if ($o['status'] === 'shipped') $next = [['Pahunchega', $order]];
     $last = $o['want'] === 'exchange' ? ['Naya wala niklega', ''] : ['Refund aayega', refund_by($o) !== '' ? day(refund_by($o)) . ' tak' : 'Maal milne ke ' . max(1, (int) setting('refund_days')) . ' working days mein'];

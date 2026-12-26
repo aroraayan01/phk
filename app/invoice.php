@@ -14,7 +14,7 @@ function invoice_data(array $o): array
     foreach ($items as &$i) if ($i['gst'] === '') $i['gst'] = setting('gst_rate');
     return ['from' => $s ? ['name' => $s['name'], 'address' => $s['address'], 'gstin' => $s['gstin'], 'state' => $s['state'], 'phone' => $s['phone']]
         : ['name' => setting('business_name') ?: 'Pagal Hai Kya', 'address' => setting('business_address'), 'gstin' => setting('gstin'), 'state' => setting('business_state'), 'phone' => setting('support_phone')],
-        'items' => $items, 'discount' => (int) $o['discount'], 'delivery' => (int) $o['delivery'], 'total' => (int) $o['total']];
+        'items' => $items, 'discount' => (int) $o['discount'], 'delivery' => (int) $o['delivery'], 'gift' => (int) $o['gift_fee'], 'total' => (int) $o['total']];
 }
 // The saved invoice, made now if there is none. Test orders get no number.
 function invoice(array $o): array
@@ -57,15 +57,16 @@ function invoice_paper(array $o, array $inv): void
         $off = $n === count($inv['items']) - 1 ? $left : (int) floor($inv['discount'] * $gross[$n] / $all); $left -= $off;
         $lines[] = ['what' => "{$i['name']}, {$i['what']} ({$i['colour']}" . ($i['size'] !== '' ? ", size {$i['size']}" : '') . ')', 'hsn' => $i['hsn'] ?: '4202', 'qty' => (int) $i['qty'], 'unit' => (int) $i['unit_price'], 'off' => $off, 'amount' => $gross[$n] - $off, 'rate' => $rate($i['gst'])];
     }
-    // delivery goes with the goods, at the highest rate among them
-    if ($inv['delivery']) $lines[] = ['what' => 'Delivery charges', 'hsn' => '', 'qty' => 1, 'unit' => $inv['delivery'], 'off' => 0, 'amount' => $inv['delivery'], 'rate' => max(array_map(fn($l) => $l['rate'] ?? 0, $lines) ?: [0])];
+    // delivery and gift packing go with the goods, at the highest rate among them
+    $top = max(array_map(fn($l) => $l['rate'] ?? 0, $lines) ?: [0]);
+    foreach (['Gift packing' => $inv['gift'] ?? 0, 'Delivery charges' => $inv['delivery']] as $what => $amt) if ($amt) $lines[] = ['what' => $what, 'hsn' => '', 'qty' => 1, 'unit' => $amt, 'off' => 0, 'amount' => $amt, 'rate' => $top];
     $t = ['taxable' => 0.0, 'tax' => 0.0, 'cgst' => 0.0];
     foreach ($lines as &$l) { $r = $taxed ? ($l['rate'] ?? 0) : 0; $l['taxable'] = round($l['amount'] * 100 / (100 + $r), 2); $l['tax'] = round($l['amount'] - $l['taxable'], 2); $l['cgst'] = round($l['tax'] / 2, 2); foreach ($t as $k => $_) $t[$k] += $l[$k]; }
     unset($l); ?>
 <article class="card invoice">
   <div class="inv-top"><div><h2><?= h($from['name']) ?></h2><p><?= nl2br(h($from['address'])) ?><?= $from['state'] !== '' ? '<br>' . h($from['state']) : '' ?><?= $from['gstin'] !== '' ? '<br>GSTIN <b>' . h($from['gstin']) . '</b>' : '' ?><?= $from['phone'] !== '' ? '<br>+91 ' . h($from['phone']) : '' ?></p></div>
     <div class="n"><h2><?= $taxed ? 'Tax invoice' : 'Bill of supply' ?></h2><p>No. <b><?= h($inv['number']) ?></b><br>Date <?= h(when($inv['at'], 'j M Y')) ?><br>Order <?= h($o['ref']) ?>, <?= when($o['created_at'], 'j M Y') ?></p></div></div>
-  <div class="inv-to"><p><small>Bill and ship to</small><br><b><?= h($o['name']) ?></b><br><?= h($o['line']) ?><?= $o['landmark'] !== '' ? ', near ' . h($o['landmark']) : '' ?><br><?= h($o['city']) ?>, <?= h($o['state']) ?> <?= h($o['pincode']) ?><br>+91 <?= h($o['phone']) ?></p>
+  <div class="inv-to"><p><?php if ($o['gift']): ?><small>Bill to</small><br><b><?= h($o['name']) ?></b><br>+91 <?= h($o['phone']) ?><br><small>Ship to</small><br><b><?= h($o['gift_name']) ?></b><?php else: ?><small>Bill and ship to</small><br><b><?= h($o['name']) ?></b><?php endif ?><br><?= h($o['line']) ?><?= $o['landmark'] !== '' ? ', near ' . h($o['landmark']) : '' ?><br><?= h($o['city']) ?>, <?= h($o['state']) ?> <?= h($o['pincode']) ?><br>+91 <?= h($o['gift'] ? $o['gift_phone'] : $o['phone']) ?></p>
     <p class="n"><small>Place of supply</small><br><b><?= h($o['state']) ?></b><br><small>Payment</small><br><?= h(PAYMENTS[$o['payment']] ?? $o['payment']) ?></p></div>
   <div class="scroll"><table class="inv"><thead><tr><th>Item</th><th>HSN</th><th class="n">Qty</th><th class="n">Price</th><?= $inv['discount'] ? '<th class="n">Discount</th>' : '' ?><?php if ($taxed): ?><th class="n">Taxable value</th><th class="n">GST</th><?= $same ? '<th class="n">CGST</th><th class="n">SGST</th>' : '<th class="n">IGST</th>' ?><?php endif ?><th class="n">Amount</th></tr></thead><tbody>
   <?php foreach ($lines as $l): ?><tr><td><?= h($l['what']) ?></td><td><?= h($l['hsn']) ?></td><td class="n"><?= $l['qty'] ?></td><td class="n"><?= money($l['unit']) ?></td><?= $inv['discount'] ? '<td class="n">' . ($l['off'] ? '-' . money($l['off']) : '') . '</td>' : '' ?>

@@ -83,5 +83,7 @@ json_out(['journey' => journey($o), 'link' => $o['status'] === 'shipped' || $o['
     'others' => $others, 'canReturn' => return_options($o), 'returnReason' => $o['return_reason'],
     'refund' => (int) $o['refund'], 'refundOn' => $o['refunded_on'] !== '' ? date('j M Y', strtotime($o['refunded_on'])) : '',
     'why' => $why && $why['by_who'] !== 'Customer' ? $why['note'] : '', 'byShop' => $why && $why['by_who'] !== 'Customer', 'refused' => $o['status'] === 'delivered' ? return_refused($id) : null, 'part' => $o['split_from'],
-    'refundDue' => refund_by($o) !== '', 'refundDays' => max(1, (int) setting('refund_days')), 'cod' => $o['payment'] === 'cod',
+    'refundDue' => refund_by($o) !== '', 'refundDays' => max(1, (int) setting('refund_days')), 'cod' => $o['payment'] === 'cod', 'paid' => was_paid($o),
+    'gift' => $o['gift'] ? ['name' => $o['gift_name'], 'phone' => $o['gift_phone'], 'note' => $o['gift_note'], 'fee' => (int) $o['gift_fee']] : null,
+    'pay' => gift_unpaid($o) && $o['status'] === 'new' ? ['amount' => gift_due($o), 'upi' => setting('upi_id')] : null,
     'bill' => !$o['test'] && $o['status'] !== 'confirmed' && in_array($o['status'], INVOICED, true) && was_paid($o), 'items' => array_map(fn($i) => array_diff_key($i, ['pid' => 1]), $items)]);

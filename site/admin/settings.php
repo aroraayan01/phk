@@ -11,8 +11,8 @@ if (is_post() && post('do') === 'mail') {
 }
 if (is_post()) {
     $new = ['shop_open' => post('shop_open') === '1' ? '1' : '0', 'support_phone' => $phone(post('support_phone')), 'waiting_list' => post('waiting_list') === '1' ? '1' : '0', 'blocked_pins' => preg_replace('/[^0-9,]/', '', post('blocked_pins'))];
-    foreach (['delivery_fee', 'free_over', 'return_days', 'refund_days'] as $k) $new[$k] = (string) (int) preg_replace('/\D/', '', post($k));
-    foreach (['notify_email' => 120, 'support_email' => 120, 'business_name' => 80, 'gstin' => 20, 'delivery_days' => 20, 'grievance_name' => 80, 'grievance_role' => 60] as $k => $max) $new[$k] = clip(post($k), $max);
+    foreach (['delivery_fee', 'gift_fee', 'free_over', 'return_days', 'refund_days'] as $k) $new[$k] = (string) (int) preg_replace('/\D/', '', post($k));
+    foreach (['notify_email' => 120, 'support_email' => 120, 'upi_id' => 60, 'business_name' => 80, 'gstin' => 20, 'delivery_days' => 20, 'grievance_name' => 80, 'grievance_role' => 60] as $k => $max) $new[$k] = clip(post($k), $max);
     $new['return_courier'] = post('return_courier') === 'us' ? 'us' : 'customer'; $new['policies_live'] = post('policies_live') === '1' ? '1' : '0';
     $new['business_address'] = mb_substr(post('business_address'), 0, 300);
     $new['business_state'] = in_array(post('business_state'), STATES, true) ? post('business_state') : '';
@@ -23,6 +23,7 @@ if (is_post()) {
     $new['sellers_open'] = post('sellers_open') === '1' ? '1' : '0';
     $gap = array_filter(['business_name', 'business_address', 'support_phone', 'support_email', 'grievance_name', 'delivery_days'], fn($k) => $new[$k] === '');
     if (array_filter(['notify_email', 'support_email'], fn($k) => $new[$k] !== '' && !filter_var($new[$k], FILTER_VALIDATE_EMAIL))) flash('Check the email addresses. Nothing was saved.', 'bad');
+    elseif ($new['upi_id'] !== '' && !upi_ok($new['upi_id'])) flash('That UPI ID does not look right. It should be like name@bank. Nothing was saved.', 'bad');
     else { $changed = array_keys(array_filter($new, fn($val, $k) => (string) $val !== setting($k), ARRAY_FILTER_USE_BOTH));
         foreach ($new as $k => $val) q('INSERT INTO settings (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value', [$k, (string) $val]); flash('Settings saved.');
         if ($changed) log_act($u, 'Changed settings: ' . implode(', ', array_map(fn($k) => str_replace('_', ' ', $k), $changed)) . (in_array('shop_open', $changed, true) ? ($new['shop_open'] === '1' ? ' (opened the shop)' : ' (closed the shop)') : ''), '/admin/settings.php');
@@ -42,6 +43,9 @@ head('Settings', 'settings', $u); ?>
   <div class="card"><h2>Delivery</h2>
     <div class="pair"><?= field('Delivery charge (₹)', 'delivery_fee', setting('delivery_fee'), 'inputmode="numeric"', '0 means free.') ?><?= field('Free above (₹)', 'free_over', setting('free_over'), 'inputmode="numeric"', '0 means no limit.') ?></div>
     <?= field("Pincodes you don't deliver to", 'blocked_pins', setting('blocked_pins'), 'placeholder="744, 682555"', 'Separate with commas. 744 blocks every pincode that starts with 744.') ?></div>
+  <div class="card"><h2>Gifts</h2>
+    <p>The buyer pays by UPI before a gift ships, so the courier never asks the person who gets it for money.</p>
+    <div class="pair"><?= field('Gift packing (₹)', 'gift_fee', setting('gift_fee'), 'inputmode="numeric"', 'Added once per checkout. 0 means free.') ?><?= field('Your UPI ID', 'upi_id', setting('upi_id'), 'maxlength="60" placeholder="name@bank" autocomplete="off"', 'Gift buyers see it on their order page. Empty: you send them the details on WhatsApp.') ?></div></div>
   <div class="card"><h2>Contact</h2>
     <div class="pair"><?= field('WhatsApp number', 'support_phone', setting('support_phone'), 'inputmode="tel"', 'Customers can message this from their order page.') ?><?= field('Support email', 'support_email', setting('support_email'), 'type="email"', 'Shown on the contact page.') ?></div>
     <?= field('Email new orders to', 'notify_email', setting('notify_email'), 'type="email"', 'Leave empty for no emails. Orders always show up here.') ?>

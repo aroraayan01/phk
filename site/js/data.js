@@ -56,9 +56,10 @@ export const LINES = {
   last: ['Last price./[price].', 'Bas. [price]./Ab ro mat.'],
   deal: ['Chal,/le ja.', 'Theek hai. Kisi/ko batana mat.', 'Loot liya/mujhe.', 'Done. Ab/bhaag yahan se.'],
   // checkout: what it asks as each box is tapped
-  ask: { name: 'Naam bata./Asli wala.', phone: 'Phone number de./Spam nahi karunga.', pincode: 'Pincode/bol.', line: 'Kahan/bhejun?', landmark: 'Paas mein/mandir hai?', city: 'Kaunsa/sheher?', state: 'Aur/state?', email: 'Email bhi?/Teri marzi.' },
+  ask: { gift_name: 'Kiska din/banana hai?', gift_phone: 'Unka number./Bataunga nahi.', gift_note: 'Dil se/likh.', name: 'Naam bata./Asli wala.', phone: 'Phone number de./Spam nahi karunga.', pincode: 'Pincode/bol.', line: 'Kahan/bhejun?', landmark: 'Paas mein/mandir hai?', city: 'Kaunsa/sheher?', state: 'Aur/state?', email: 'Email bhi?/Teri marzi.' },
   checkout: 'Chal, hisaab/karte hain.', wrong: 'Arre, yeh toh/galat hai.', wait: 'Ruk,/likh raha hoon.', closed: 'Dukaan abhi/khuli nahi.',
   status: { new: 'Order mil gaya./Cash ready rakh.', confirmed: 'Pack ho/raha hai.', shipped: 'Nikal gaya./Raste mein hai.', delivered: 'Mil gaya na?/Mazaa kar.', cancelled: 'Cancel?/Dil tod diya.', returned: 'Wapas/aa gaya.', return_asked: 'Wapas bhej raha?/Theek hai.' },
+  gift: 'Surprise?/Main chup.', giftPay: 'Pehle paise./Phir surprise.', giftPaid: 'Paise mil gaye./Main chup.', giftSent: 'Nikal gaya./Unhe mat batana.', giftDone: 'Pahunch gaya./Ab phone aayega.',
   coupon: 'Coupon laga./Ab khush?', returning: 'Kya hua?/Bata.', sell: 'Tu bhi banata hai?/Aaja.', applied: 'Mil gaya./Call karenge.',
   late: 'Late hai./Sorry yaar.', kept: 'Accha kiya./Rakh le.', help: 'Haan bol./Kya hua?', helped: 'Mil gaya./Dekhta hoon.', hi: 'Kaun hai?/Email bata.', code: 'Email dekh./Code aaya?', me: 'Arre tu!/Aaja.', liked: 'Dil aa gaya?/Le ja phir.', none: 'Dil khaali/hai tera.',
   waiting: 'Pehla message/tujhe hi.', find: 'Order number/bata.', lost: 'Yahan toh/kuch nahi hai.', rate: 'Sach bol./Rounga nahi.', rated: 'Dil se/shukriya.', refused: 'Return nahi/ho paya.', policy: { returns: 'Wapas?/Theek hai yaar.', shipping: 'Aa raha hoon./Raste mein hoon.', privacy: 'Tera raaz,/mera raaz.', terms: 'Padh le./Koi nahi padhta.', contact: 'Haan bol./Sun raha hoon.' }, empty: 'Dukaan khaali/hai. Kal aana.',

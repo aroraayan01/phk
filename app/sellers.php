@@ -1,9 +1,9 @@
 <?php
 /* Money owed to sellers. A sale counts once the order is delivered and stays counted unless it comes back.
-   Earned on an order = item prices - the shop's commission + the delivery charge (the seller ships it). Coupons are paid by the shop. */
+   Earned on an order = item prices - the shop's commission + the delivery and gift packing charges (the seller packs and ships it). Coupons are paid by the shop. */
 require_once __DIR__ . '/admin.php';
 
-const SELLER_EARN = "(o.subtotal - COALESCE((SELECT SUM(fee) FROM order_items i WHERE i.order_id = o.id), 0) + o.delivery)";
+const SELLER_EARN = "(o.subtotal - COALESCE((SELECT SUM(fee) FROM order_items i WHERE i.order_id = o.id), 0) + o.delivery + o.gift_fee)";
 // [earned, paid, balance] for one seller
 function seller_money(int $sid): array
 {

@@ -30,7 +30,7 @@ function db(): PDO
 }
 
 // To change the database later: raise SCHEMA and add the SQL under the new number.
-const SCHEMA = 8;
+const SCHEMA = 9;
 function migrate(PDO $pdo): void
 {
     if ((int) $pdo->query('PRAGMA user_version')->fetchColumn() >= SCHEMA) return;
@@ -45,6 +45,7 @@ function migrate(PDO $pdo): void
         if ($v < 6) $pdo->exec((string) file_get_contents(__DIR__ . '/schema-6.sql'));   // reviews, part returns, invoices that keep what they said
         if ($v < 7) $pdo->exec((string) file_get_contents(__DIR__ . '/schema-7.sql'));   // tracking steps, exchanges, help, customer logins, stock alerts
         if ($v < 8) $pdo->exec("ALTER TABLE products ADD COLUMN material TEXT NOT NULL DEFAULT ''; UPDATE products SET material = 'Pure leather'");   // not everything is leather; older products said this on their page
+        if ($v < 9) $pdo->exec((string) file_get_contents(__DIR__ . '/schema-9.sql'));   // gifts
         $pdo->exec('PRAGMA user_version = ' . SCHEMA);
         $pdo->exec('COMMIT');
     } catch (Throwable $e) { $pdo->exec('ROLLBACK'); throw $e; }
@@ -93,6 +94,8 @@ const SETTINGS = [
     'shop_open'       => '0',   // 0: only a signed-in admin can place (test) orders
     'delivery_fee'    => '0',
     'free_over'       => '0',   // 0: no free-delivery limit
+    'gift_fee'        => '30',  // gift packing, once per checkout
+    'upi_id'          => '',    // where gifts are paid. Empty: the team sends payment details on WhatsApp
     'blocked_pins'    => '',    // comma separated; "744" blocks every pincode starting with 744
     'support_phone'   => '',
     'notify_email'    => '',    // new order emails go here
@@ -271,7 +274,7 @@ function any_stock(int $id): bool
 /* ------------------------------------------------------------------- orders */
 
 const STATUSES = ['new' => 'New', 'confirmed' => 'Confirmed', 'shipped' => 'Shipped', 'delivered' => 'Delivered', 'return_asked' => 'Return asked', 'cancelled' => 'Cancelled', 'returned' => 'Returned'];
-const PAYMENTS = ['cod' => 'Cash on delivery', 'exchange' => 'Already paid (exchange)'];
+const PAYMENTS = ['cod' => 'Cash on delivery', 'exchange' => 'Already paid (exchange)', 'upi' => 'UPI, before it ships'];
 // where an order can go from each status: forward, or one step back to fix a mistake
 const MOVES = ['new' => ['confirmed', 'cancelled'], 'confirmed' => ['shipped', 'cancelled', 'new'], 'shipped' => ['delivered', 'returned', 'confirmed'],
     'delivered' => ['return_asked', 'returned', 'shipped'], 'return_asked' => ['returned', 'delivered'], 'cancelled' => [], 'returned' => []];
@@ -283,8 +286,9 @@ const RETURN_WHY = ['damaged' => 'Damaged or faulty', 'wrong' => 'Wrong item sen
 function move_order(int $id, string $to, string $by, string $note = '', bool $restock = true, string $kind = ''): ?string
 {
     return transact(function () use ($id, $to, $by, $note, $restock, $kind) {
-        $o = q1('SELECT status, ref FROM orders WHERE id = ?', [$id]);
+        $o = q1('SELECT status, ref, payment, paid_on FROM orders WHERE id = ?', [$id]);
         if (!$o || !isset(MOVES[$o['status']]) || !in_array($to, MOVES[$o['status']], true)) return 'That order has already moved on. Reload the page.';
+        if (gift_unpaid($o) && in_array($to, ['confirmed', 'shipped'], true)) return 'This gift is not paid for yet. Record the payment first.';
         q('UPDATE orders SET status = ? WHERE id = ?', [$to, $id]);
         q('INSERT INTO order_events (order_id, status, kind, note, by_who) VALUES (?, ?, ?, ?, ?)', [$id, $to, $kind, $note, $by]);
         if ($to === 'cancelled' || ($to === 'returned' && $restock)) {
@@ -301,10 +305,15 @@ function delivered_at(int $id): ?string
     return qv("SELECT at FROM order_events WHERE order_id = ? AND status = 'delivered' AND id > COALESCE((SELECT MAX(id) FROM order_events WHERE order_id = ? AND status IN ('confirmed', 'shipped')), 0) ORDER BY id LIMIT 1", [$id, $id]) ?: null;
 }
 // Did we get the money? Cash on delivery is only paid when it is delivered, so a parcel nobody accepted has nothing to refund.
-function was_paid(array $o): bool { return $o['payment'] !== 'cod' || delivered_at((int) $o['id']) !== null; }
+// Gifts are paid by UPI before they ship, so that nobody asks the person who gets it for cash.
+function was_paid(array $o): bool { return match ($o['payment']) { 'cod' => delivered_at((int) $o['id']) !== null, 'upi' => $o['paid_on'] !== '', default => true }; }
+function gift_unpaid(array $o): bool { return $o['payment'] === 'upi' && $o['paid_on'] === ''; }
+// What the buyer still has to send for this gift, with the other parcels of the same checkout.
+function gift_due(array $o): int { return (int) qv("SELECT COALESCE(SUM(total), 0) FROM orders WHERE payment = 'upi' AND paid_on = '' AND (id = ? OR (basket = ? AND basket <> '' AND status = 'new'))", [$o['id'], $o['basket']]); }
+function how_to_pay(array $o): string { return setting('upi_id') !== '' ? 'UPI ID: ' . setting('upi_id') . "\nAmount: " . rs(gift_due($o)) . "\nNote mein likh: {$o['ref']}" : rs(gift_due($o)) . ' kahan bhejna hai, hum WhatsApp pe bata denge.'; }
 function can_refund(array $o): bool { return !$o['test'] && in_array($o['status'], ['returned', 'return_asked', 'cancelled'], true) && $o['exchange_ref'] === '' && was_paid($o); }
-// What the returns policy promises: the delivery charge comes back only when the item was damaged or wrong.
-function refund_due(array $o): int { return (int) $o['total'] - (in_array($o['return_reason'], ['mind', 'size'], true) ? (int) $o['delivery'] : 0); }
+// What the returns policy promises: the delivery and gift charges come back only when the item was damaged or wrong.
+function refund_due(array $o): int { return (int) $o['total'] - (in_array($o['return_reason'], ['mind', 'size'], true) ? (int) $o['delivery'] + (int) $o['gift_fee'] : 0); }
 // Why the shop said no to a return, or null if it didn't.
 function return_refused(int $id): ?string
 {
@@ -334,7 +343,7 @@ function split_order(int $id, array $take, string $by): ?int
         if (!$pieces) return null;
         if (!$stay) return $id;
         $off = (int) floor($o['discount'] * $worth / max(1, (int) $o['subtotal'])); $basket = $o['basket'] ?: $o['once'];
-        $new = array_merge($o, ['ref' => new_ref(), 'token' => bin2hex(random_bytes(16)), 'once' => 'part-' . bin2hex(random_bytes(12)), 'basket' => $basket, 'subtotal' => $worth, 'discount' => $off, 'delivery' => 0, 'total' => $worth - $off,
+        $new = array_merge($o, ['ref' => new_ref(), 'token' => bin2hex(random_bytes(16)), 'once' => 'part-' . bin2hex(random_bytes(12)), 'basket' => $basket, 'subtotal' => $worth, 'discount' => $off, 'delivery' => 0, 'gift_fee' => 0, 'total' => $worth - $off,
             'note' => '', 'exchange_of' => '', 'refund' => 0, 'refund_note' => '', 'refunded_on' => '', 'split_from' => $o['split_from'] ?: $o['ref']]);
         unset($new['id']);
         q('INSERT INTO orders (' . implode(', ', array_keys($new)) . ') VALUES (' . implode(', ', array_fill(0, count($new), '?')) . ')', array_values($new)); $to = (int) db()->lastInsertId();
@@ -354,9 +363,9 @@ function tell_customer(array $o, string $to, string $note = ''): void
 {
     $days = max(1, (int) setting('refund_days'));
     [$head, $text] = match ($to) {
-        'shipped' => ["Order {$o['ref']} nikal gaya", 'tera order raste mein hai.' . ($o['tracking'] !== '' ? "\n\n{$o['courier']} tracking number: {$o['tracking']}" : '') . (($l = courier_link($o)) !== '' ? "\n$l" : '') . ($o['eta'] !== '' ? "\n\n" . date('j M', strtotime($o['eta'])) . ' tak pahunch jana chahiye.' : '')],
-        'delivered' => ["Order {$o['ref']} pahunch gaya", 'order mil gaya na? Kaisa laga, order page pe bata de. Bill bhi wahin hai.'],
-        'cancelled' => ["Order {$o['ref']} cancel ho gaya", "tera order humne cancel kar diya hai" . ($note !== '' ? ": $note" : '.') . (!was_paid($o) ? "\n\nCash on delivery tha, toh tujhe kuch nahi dena." : "\n\nTere paise $days working days mein wapas aa jayenge.")],
+        'shipped' => ["Order {$o['ref']} nikal gaya", ($o['gift'] ? 'tera gift raste mein hai. Unhe humne kuch nahi bataya.' : 'tera order raste mein hai.') . ($o['tracking'] !== '' ? "\n\n{$o['courier']} tracking number: {$o['tracking']}" : '') . (($l = courier_link($o)) !== '' ? "\n$l" : '') . ($o['eta'] !== '' ? "\n\n" . date('j M', strtotime($o['eta'])) . ' tak pahunch jana chahiye.' : '')],
+        'delivered' => $o['gift'] ? ["Gift pahunch gaya, {$o['ref']}", "{$o['gift_name']} ko tera gift mil gaya. Ab unke phone ka wait kar."] : ["Order {$o['ref']} pahunch gaya", 'order mil gaya na? Kaisa laga, order page pe bata de. Bill bhi wahin hai.'],
+        'cancelled' => ["Order {$o['ref']} cancel ho gaya", "tera order humne cancel kar diya hai" . ($note !== '' ? ": $note" : '.') . (gift_unpaid($o) ? "\n\nPaise bhej diye the? Humein bata, wapas kar denge." : (!was_paid($o) ? "\n\nCash on delivery tha, toh tujhe kuch nahi dena." : "\n\nTere paise $days working days mein wapas aa jayenge."))],
         'returned' => was_paid($o) ? ["Return mil gaya, {$o['ref']}", $o['want'] === 'exchange' ? 'tera return humein mil gaya. Ab naya wala bhejte hain.' : "tera return humein mil gaya. Refund " . (refund_by($o) !== '' ? date('j M', strtotime(refund_by($o))) . ' tak' : "$days working days mein") . ' aa jayega.' . ($o['refund_to'] === '' ? "\n\nUPI ID nahi di hai. Order page pe daal de, paise wahin aayenge." : '')] : ['', ''],
         default => ['', ''],
     };
@@ -366,8 +375,8 @@ function tell_customer(array $o, string $to, string $note = ''): void
 function wa_text(array $o): string
 {
     return "Hi {$o['name']}, Pagal Hai Kya se. Tera order {$o['ref']}, " . match ($o['status']) {
-        'new' => 'total ' . rs((int) $o['total']) . ', cash on delivery. Confirm karun?', 'confirmed' => 'pack ho raha hai.', 'shipped' => 'nikal gaya hai.' . ($o['tracking'] !== '' ? " {$o['courier']} {$o['tracking']}." : '') . ($o['payment'] === 'cod' ? ' Cash ready rakhna: ' . rs((int) $o['total']) . '.' : ''),
-        'delivered' => 'pahunch gaya na? Kaisa laga?', 'return_asked' => 'ka return tune maanga hai. Uske baare mein baat karni thi.', 'cancelled' => 'cancel ho gaya hai.', 'returned' => 'wapas aa gaya hai.' };
+        'new' => gift_unpaid($o) ? "gift hai toh paise pehle.\n" . how_to_pay($o) . "\nPaise aate hi pack karenge." : ($o['gift'] ? 'ke paise mil gaye. Ab pack karte hain.' : 'total ' . rs((int) $o['total']) . ', cash on delivery. Confirm karun?'), 'confirmed' => 'pack ho raha hai.', 'shipped' => 'nikal gaya hai.' . ($o['tracking'] !== '' ? " {$o['courier']} {$o['tracking']}." : '') . ($o['payment'] === 'cod' ? ' Cash ready rakhna: ' . rs((int) $o['total']) . '.' : ''),
+        'delivered' => $o['gift'] ? 'pahunch gaya. Surprise ho gaya!' : 'pahunch gaya na? Kaisa laga?', 'return_asked' => 'ka return tune maanga hai. Uske baare mein baat karni thi.', 'cancelled' => 'cancel ho gaya hai.', 'returned' => 'wapas aa gaya hai.' };
 }
 // Which return reasons the customer can pick now. Empty: no return possible.
 // As the returns policy promises: damaged or wrong items within the return window (7 days if there is none), anything else within the window.

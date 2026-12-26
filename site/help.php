@@ -7,7 +7,8 @@ $faq = [
     'Mera order kahan hai?' => '<a href="order.html">Order page</a> khol. Order number aur mobile number daal. Har step wahan dikhta hai, aur courier ka link bhi.',
     'Order cancel karna hai' => 'Jab tak nikla nahi hai, order page pe "Order cancel kar" dabaa. Free hai. Nikal gaya toh button nahi dikhega.',
     'Address galat daal diya' => 'Nikalne se pehle bata de, hum theek kar denge. Neeche likh.',
-    'Paise kaise dene hain?' => 'Cash on delivery. Parcel aaye, tab courier wale ko cash de. Pehle kuch nahi dena.',
+    'Paise kaise dene hain?' => 'Cash on delivery. Parcel aaye, tab courier wale ko cash de. Pehle kuch nahi dena. Bas gift ke paise pehle aate hain, UPI se.',
+    'Gift bhejna hai' => 'Checkout pe "Gift hai?" dabaa.' . ((int) setting('gift_fee') ? ' ' . rs((int) setting('gift_fee')) . ' extra.' : '') . ' Unka naam, number aur address de. Hum unhe pehle se kuch nahi batayenge, aur packet mein price nahi hoga. Paise tu pehle UPI se dega, taaki unse koi cash na maange.',
     'Bargain ka price kab tak hai?' => '30 minute. Uske baad thaile mein asli price wapas aa jata hai.',
 ];
 if ($days) $faq = array_slice($faq, 0, 1) + ['Kitne din mein aayega?' => ($days[0] === $days[1] ? "Lagbhag {$days[0]}" : "{$days[0]} se {$days[1]}") . ' working days. ' . ($fee ? 'Delivery ' . rs($fee) . ($over ? ', aur ' . rs($over) . ' se upar free.' : '.') : 'Delivery free hai.')] + $faq;

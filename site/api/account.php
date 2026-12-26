@@ -27,7 +27,7 @@ if ($do === 'out') { if (is_string($_COOKIE['phk_me'] ?? null)) q('DELETE FROM l
 $me = customer(); if ($me === '') json_out(['email' => '']);
 $rows = q("SELECT o.*, (SELECT img FROM order_items WHERE order_id = o.id ORDER BY id LIMIT 1) img, (SELECT GROUP_CONCAT(name, ', ') FROM order_items WHERE order_id = o.id) what FROM orders o WHERE o.email = ? COLLATE NOCASE ORDER BY o.id DESC LIMIT 100", [$me])->fetchAll();
 $state = function (array $o) { $j = array_filter(journey($o), fn($x) => $x['state'] === 'now'); return $j ? end($j)['title'] : ''; };
-$last = $rows[0] ?? null;
+$last = array_values(array_filter($rows, fn($o) => !$o['gift']))[0] ?? null;   // a gift went to somebody else's address
 json_out(['email' => $me, 'orders' => array_map(fn($o) => ['ref' => $o['ref'], 'token' => $o['token'], 'at' => when($o['created_at'], 'j M Y'), 'total' => (int) $o['total'], 'img' => $o['img'], 'what' => $o['what'], 'state' => $state($o), 'test' => (bool) $o['test']], $rows),
     'address' => $last ? array_intersect_key($last, array_flip(['name', 'phone', 'line', 'landmark', 'city', 'state', 'pincode'])) : null,
     'help' => array_map(fn($t) => ['ref' => $t['ref'], 'token' => $t['token'], 'topic' => TOPICS[$t['topic']] ?? '', 'status' => $t['status'], 'at' => when($t['at'], 'j M Y')], q('SELECT * FROM tickets WHERE email = ? ORDER BY id DESC LIMIT 30', [$me])->fetchAll())]);

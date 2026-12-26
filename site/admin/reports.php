@@ -24,7 +24,7 @@ $day = ist('o.created_at'); $basket = "COUNT(DISTINCT CASE o.basket WHEN '' THEN
 $in = "o.test = 0 AND $day BETWEEN ? AND ?$oc"; $r = [$from, $to];
 $sold = "$in AND o." . ($stage === 'delivered' ? "status IN ('delivered', 'return_asked')" : ($stage === 'open' ? "status IN ('new', 'confirmed', 'shipped')" : SOLD));
 
-$sum = q1("SELECT $basket baskets, COUNT(*) parcels, COALESCE(SUM($val), 0) total, COALESCE(SUM(o.discount), 0) coupons, COALESCE(SUM(o.delivery), 0) delivery FROM orders o WHERE $sold", $r);
+$sum = q1("SELECT $basket baskets, COUNT(*) parcels, COALESCE(SUM($val), 0) total, COALESCE(SUM(o.discount), 0) coupons, COALESCE(SUM(o.delivery), 0) delivery, COALESCE(SUM(o.gift_fee), 0) gifts FROM orders o WHERE $sold", $r);
 // the same number of days just before, to compare with
 $len = (int) round((strtotime($to) - strtotime($from)) / 86400) + 1;
 $was = (int) qv("SELECT COALESCE(SUM($val), 0) FROM orders o WHERE $sold", [date('Y-m-d', strtotime("$from -$len days")), date('Y-m-d', strtotime("$from -1 day"))]);
@@ -86,6 +86,7 @@ head('Reports', 'reports', $u); ?>
     <tr><td>Given away in bargaining</td><td class="n">-<?= rs((int) $items['sticker'] - (int) $items['paid']) ?></td></tr>
     <?php if ($whole): ?><tr><td>Coupons</td><td class="n">-<?= rs((int) $sum['coupons']) ?></td></tr>
     <tr><td>Delivery charges</td><td class="n">+<?= rs((int) $sum['delivery']) ?></td></tr>
+    <?php if ($sum['gifts']): ?><tr><td>Gift packing</td><td class="n">+<?= rs((int) $sum['gifts']) ?></td></tr><?php endif ?>
     <?php endif ?><tr class="sum"><td>Sales</td><td class="n"><?= rs((int) $sum['total']) ?></td></tr>
     <?php if ($sellers): ?><tr><td>Of that, sellers' items</td><td class="n"><?= rs((int) $items['paid'] - (int) $items['own']) ?></td></tr><tr><td>Your commission on them</td><td class="n"><?= rs((int) $items['fees']) ?></td></tr><?php endif ?>
     <?php if ($items['own']): ?><tr><td>Your own items</td><td class="n"><?= rs((int) $items['own']) ?></td></tr>

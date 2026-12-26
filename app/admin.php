@@ -48,9 +48,9 @@ function field(string $label, string $name, $value, string $attrs = '', string $
 function to_do(): array
 {
     $today = date('Y-m-d');
-    return ['late' => ['Late', "o.test = 0 AND o.eta <> '' AND o.eta < '$today' AND o.status IN ('new', 'confirmed', 'shipped')"],
+    return ['pay' => ['Gift to be paid', "o.test = 0 AND o.payment = 'upi' AND o.paid_on = '' AND o.status = 'new'"], 'late' => ['Late', "o.test = 0 AND o.eta <> '' AND o.eta < '$today' AND o.status IN ('new', 'confirmed', 'shipped')"],
         'swap' => ['Exchange to send', "o.test = 0 AND o.status = 'returned' AND o.want = 'exchange' AND o.exchange_ref = '' AND o.refund = 0"],
-        'refund' => ['Refund to send', "o.test = 0 AND o.status IN ('returned', 'cancelled') AND o.refund = 0 AND o.want = '' AND o.exchange_ref = '' AND (o.payment <> 'cod' OR EXISTS (SELECT 1 FROM order_events e WHERE e.order_id = o.id AND e.status = 'delivered'
+        'refund' => ['Refund to send', "o.test = 0 AND o.status IN ('returned', 'cancelled') AND o.refund = 0 AND o.want = '' AND o.exchange_ref = '' AND (o.payment = 'exchange' OR o.paid_on <> '' OR o.payment = 'cod' AND EXISTS (SELECT 1 FROM order_events e WHERE e.order_id = o.id AND e.status = 'delivered'
             AND e.id > COALESCE((SELECT MAX(id) FROM order_events x WHERE x.order_id = o.id AND x.status IN ('confirmed', 'shipped')), 0)))"]];
 }
 function orders_table(array $rows): void
@@ -58,8 +58,8 @@ function orders_table(array $rows): void
     if (!$rows) { echo '<p class="none">No orders here yet.</p>'; return; }
     echo '<div class="scroll"><table><thead><tr><th>Order</th><th>Customer</th><th>Items</th><th class="n">Total</th><th>Status</th></tr></thead><tbody>';
     foreach ($rows as $o) {
-        echo '<tr><td><a class="go" href="/admin/order.php?ref=', h($o['ref']), '">', h($o['ref']), '</a>', $o['test'] ? ' <span class="pill test">Test</span>' : '', '<br><small>', when($o['created_at']), '</small></td>',
-            '<td>', h($o['name']), '<br><small>', h($o['city']), '</small></td><td>', h($o['what']), $o['seller'] ? '<br><small>Seller: ' . h($o['seller']) . '</small>' : '', '</td><td class="n">', rs((int) $o['total']), '</td><td>', pill($o['status']), '</td></tr>';
+        echo '<tr><td><a class="go" href="/admin/order.php?ref=', h($o['ref']), '">', h($o['ref']), '</a>', $o['test'] ? ' <span class="pill test">Test</span>' : '', $o['gift'] ? ' <span class="pill gift">Gift</span>' : '', '<br><small>', when($o['created_at']), '</small></td>',
+            '<td>', h($o['gift'] && me()['role'] === 'seller' ? $o['gift_name'] : $o['name']), '<br><small>', h($o['city']), '</small></td><td>', h($o['what']), $o['seller'] ? '<br><small>Seller: ' . h($o['seller']) . '</small>' : '', '</td><td class="n">', rs((int) $o['total']), '</td><td>', pill($o['status']), '</td></tr>';
     }
     echo '</tbody></table></div>';
 }
