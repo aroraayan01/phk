@@ -157,3 +157,36 @@ function customer(): string   // the email of the signed-in customer, or ''
 /* ------------------------------------------------------------ help tickets */
 const TOPICS = ['where' => 'Order kahan hai?', 'return' => 'Return ya refund', 'product' => 'Kisi cheez ke baare mein', 'complaint' => 'Shikayat', 'other' => 'Kuch aur'];
 const TOPICS_EN = ['where' => 'Where is my order', 'return' => 'Return or refund', 'product' => 'About a product', 'complaint' => 'Complaint', 'other' => 'Something else'];
+
+/* ------------------------------------------------- moving an order along */
+// The buttons on an order's "Next step", used by the admin and by the shop panel (api/hub.php).
+const MARK = ['confirmed' => 'Confirm order', 'shipped' => 'Mark as shipped', 'delivered' => 'Mark as delivered', 'cancelled' => 'Cancel order', 'returned' => 'Mark as returned', 'return_asked' => 'Customer wants to return it'];
+// Is moving to $to going back a step, to fix a mistake?
+function is_back(string $from, string $to): bool { $order = array_keys(STATUSES); return !in_array($to, ['cancelled', 'returned'], true) && array_search($to, $order) < array_search($from, $order); }
+/* Moves an order to $to with everything that goes with it: tracking details when it ships, the activity log,
+   the customer's email (only when it moves forward) and the seller's. $in: courier, tracking, track_url, eta, why, restock.
+   Returns an error to show, or null when it moved. */
+function order_move(array $o, string $to, array $u, array $in): ?string
+{
+    $v = fn(string $k) => is_string($in[$k] ?? null) ? trim($in[$k]) : '';
+    $id = (int) $o['id']; $here = '/admin/order.php?ref=' . $o['ref']; $sid = seller_of($u);
+    if (!isset(STATUSES[$to])) return 'Choose what happens next.';
+    $courier = clip($v('courier'), 60); $track = clip($v('tracking'), 60); $link = clip($v('track_url'), 400);
+    if ($to === 'shipped' && $o['status'] === 'confirmed') {
+        if ($link !== '' && !preg_match('#^https://[^\s"<>]+$#', $link)) return 'The tracking link has to start with https://';
+        q('UPDATE orders SET courier = ?, tracking = ?, track_url = ?, eta = ? WHERE id = ?', [$courier, $track, $link, is_day($v('eta')) && $v('eta') >= date('Y-m-d') ? $v('eta') : $o['eta'], $id]);
+    }
+    if ($to === 'delivered' && $o['status'] === 'return_asked' && $v('why') === '') return 'Write why the return is refused. The customer sees it.';
+    $note = $to === 'shipped' ? trim("$courier $track") : clip($v('why'), 200);
+    if ($err = move_order($id, $to, $u['name'], $note, $v('restock') === '1')) return $err;
+    log_act($u, "Moved {$o['ref']} to " . strtolower(STATUSES[$to]), $here);
+    // moving an order back to fix a mistake tells nobody
+    $forward = ['shipped' => ['new', 'confirmed'], 'delivered' => ['shipped'], 'cancelled' => ['new', 'confirmed'], 'returned' => ['return_asked']];
+    if (in_array($o['status'], $forward[$to] ?? [], true)) tell_customer(q1('SELECT * FROM orders WHERE id = ?', [$id]), $to, $note);
+    if ($to === 'cancelled' && $o['seller_id']) {
+        if ($sid) send_mail(setting('notify_email'), "Order {$o['ref']} cancelled by the seller", "{$u['name']}" . ($note !== '' ? ": $note" : ' gave no reason.') . "\n\nhttps://pagalhaikya.com$here\n");
+        else send_mail((string) qv('SELECT email FROM sellers WHERE id = ?', [$o['seller_id']]), "Order {$o['ref']} was cancelled", "The shop cancelled it" . ($note !== '' ? ": $note" : '.') . " Don't ship it.\n");
+    }
+    if ($o['status'] === 'return_asked' && $to === 'delivered') send_mail($o['email'], "Return for {$o['ref']}", "{$o['name']}, is baar return nahi ho payega" . ($note !== '' ? ": $note" : '.') . "\n\nKoi sawaal ho toh WhatsApp kar.\n\nPagal Hai Kya?\n");
+    return null;
+}

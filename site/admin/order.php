@@ -81,24 +81,10 @@ if (is_post()) {
         $ref = (string) qv('SELECT ref FROM orders WHERE id = ?', [$part]); log_act($u, "Started a return on $ref" . ($part === $id ? '' : ", part of {$o['ref']}"), "/admin/order.php?ref=$ref");
         flash($part === $id ? 'Return started.' : "The pieces coming back are now order $ref. The rest stays on {$o['ref']}."); redirect("/admin/order.php?ref=$ref");
     } else {
-        $to = post('to'); $courier = clip(post('courier'), 60); $track = clip(post('tracking'), 60); $link = clip(post('track_url'), 400);
+        $to = post('to');
         if (!isset(STATUSES[$to])) redirect($here);
-        if ($to === 'shipped' && $o['status'] === 'confirmed') {
-            if ($link !== '' && !preg_match('#^https://[^\s"<>]+$#', $link)) { flash('The tracking link has to start with https://', 'bad'); redirect($here); }
-            q('UPDATE orders SET courier = ?, tracking = ?, track_url = ?, eta = ? WHERE id = ?', [$courier, $track, $link, is_day(post('eta')) && post('eta') >= date('Y-m-d') ? post('eta') : $o['eta'], $id]);
-        }
-        $note = $to === 'shipped' ? trim("$courier $track") : clip(post('why'), 200);
-        $err = move_order($id, $to, $u['name'], $note, post('restock') === '1');
+        $err = order_move($o, $to, $u, $_POST);
         flash($err ?? 'Order marked ' . strtolower(STATUSES[$to]) . '.', $err ? 'bad' : 'ok');
-        if (!$err) log_act($u, "Moved {$o['ref']} to " . strtolower(STATUSES[$to]), $here);
-        // moving an order back to fix a mistake tells nobody
-        $forward = ['shipped' => ['new', 'confirmed'], 'delivered' => ['shipped'], 'cancelled' => ['new', 'confirmed'], 'returned' => ['return_asked']];
-        if (!$err && in_array($o['status'], $forward[$to] ?? [], true)) tell_customer(q1('SELECT * FROM orders WHERE id = ?', [$id]), $to, $note);
-        if (!$err && $to === 'cancelled' && $o['seller_id']) {
-            if ($sid) send_mail(setting('notify_email'), "Order {$o['ref']} cancelled by the seller", "{$u['name']}" . ($note !== '' ? ": $note" : ' gave no reason.') . "\n\nhttps://pagalhaikya.com$here\n");
-            else send_mail((string) qv('SELECT email FROM sellers WHERE id = ?', [$o['seller_id']]), "Order {$o['ref']} was cancelled", "The shop cancelled it" . ($note !== '' ? ": $note" : '.') . " Don't ship it.\n");
-        }
-        if (!$err && $o['status'] === 'return_asked' && $to === 'delivered') send_mail($o['email'], "Return for {$o['ref']}", "{$o['name']}, is baar return nahi ho payega" . ($note !== '' ? ": $note" : '.') . "\n\nKoi sawaal ho toh WhatsApp kar.\n\nPagal Hai Kya?\n");
     }
     redirect($here);
 }
@@ -109,7 +95,7 @@ $parts = array_filter($others, fn($x) => $x['split_from'] !== ''); $others = arr
 $moves = MOVES[$o['status']]; $order = array_keys(STATUSES); $back = fn($to) => !in_array($to, ['cancelled', 'returned'], true) && array_search($to, $order) < array_search($o['status'], $order);
 $gift = (bool) $o['gift']; $wait = gift_unpaid($o); $for = $gift ? ['name' => $o['gift_name'], 'phone' => $o['gift_phone']] : ['name' => $o['name'], 'phone' => $o['phone']];
 if ($wait) $moves = array_diff($moves, ['confirmed', 'shipped']);
-$mark = ['confirmed' => 'Confirm order', 'shipped' => 'Mark as shipped', 'delivered' => 'Mark as delivered', 'cancelled' => 'Cancel order', 'returned' => 'Mark as returned', 'return_asked' => 'Customer wants to return it'];
+$mark = MARK;
 $fees = array_sum(array_column($items, 'fee'));
 head($o['ref'], 'orders', $u); ?>
 <div class="top noprint"><h1><?= h($o['ref']) ?> <?= pill($o['status']) ?><?= $o['test'] ? ' <span class="pill test">Test</span>' : '' ?><?= $gift ? ' <span class="pill gift">Gift</span>' : '' ?></h1>
