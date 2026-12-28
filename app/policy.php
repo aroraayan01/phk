@@ -13,7 +13,7 @@ $shop = $v('business_name', 'Business name'); $address = setting('business_addre
 $phone = setting('support_phone'); $email = setting('support_email');
 $wa = $phone !== '' ? '<a href="https://wa.me/91' . h($phone) . '">+91 ' . h($phone) . '</a>' : '<mark>WhatsApp number</mark>';
 $mail = $email !== '' ? '<a href="mailto:' . h($email) . '">' . h($email) . '</a>' : '<mark>Support email</mark>';
-$days = (int) setting('return_days'); $refund = max(1, (int) setting('refund_days')); $report = $days ?: 7; $fee = (int) setting('delivery_fee'); $over = (int) setting('free_over');
+$days = (int) setting('return_days'); $refund = max(1, (int) setting('refund_days')); $report = $days ?: 7; $fee = (int) setting('delivery_fee'); $over = (int) setting('free_over'); $online = pay_online();
 $d = fn(int $n, string $unit = 'day') => $n . ' ' . $unit . ($n === 1 ? '' : 's');
 $officer = $v('grievance_name', 'Grievance officer'); $role = h(setting('grievance_role') ?: 'Grievance Officer');
 $names = ['returns' => 'Returns and refunds', 'shipping' => 'Shipping', 'privacy' => 'Privacy', 'terms' => 'Terms', 'contact' => 'Contact'];
@@ -54,7 +54,7 @@ $names = ['returns' => 'Returns and refunds', 'shipping' => 'Shipping', 'privacy
 <h2>Exchanges</h2>
 <p>An exchange costs the same as what you bought, even if you bargained. We send the new one after the old one reaches us. If that colour or size has sold out by then, you get your money back.</p>
 <h2>When you get the money</h2>
-<p>We check the item when it reaches us and send the refund within <?= $d($refund, 'working day') ?> of that. We refund by UPI or bank transfer to an account you choose. For a gift, the money goes back to the person who bought it. Your order page shows the date we promised and, once it is sent, the amount and the reference.</p>
+<p>We check the item when it reaches us and send the refund within <?= $d($refund, 'working day') ?> of that. <?= $online ? 'If you paid online, it goes back to the UPI, card or bank account you paid from, which can take the bank another 5 to 7 working days to show. If you paid in cash, we' : 'We' ?> refund by UPI or bank transfer to an account you choose. For a gift, the money goes back to the person who bought it. Your order page shows the date we promised and, once it is sent, the amount and the reference.</p>
 
 <?php elseif ($page === 'shipping'): ?>
 <h2>Where we deliver</h2>
@@ -65,10 +65,12 @@ $names = ['returns' => 'Returns and refunds', 'shipping' => 'Shipping', 'privacy
 <p>Orders usually arrive within <?= $v('delivery_days', 'Delivery time') ?> working days. If yours is going to be late, we will message you.</p>
 <h2>Tracking</h2>
 <p>When your order ships, the courier name and tracking number appear on <a href="order.html">your order page</a>, with the day it should arrive. You need your order number and mobile number to open it. If you gave your email, you can also see all your orders in <a href="account.html">your account</a>.</p>
-<h2>Cash on delivery</h2>
+<?php if ($online): ?><h2>Paying online</h2>
+<p>You can pay by UPI, card or net banking on a page run by Cashfree Payments. We keep your order for <?= PAY_MINUTES ?> minutes while you pay. If the money doesn't arrive, the order is cancelled. If your bank took the money anyway, it goes back to you.</p>
+<?php endif ?><h2>Cash on delivery</h2>
 <p>Pay the courier in cash when the parcel arrives. If nobody is home or the courier can't reach you, the parcel comes back to us and we cancel the order.</p>
 <h2>Gifts</h2>
-<p>You can send an order to somebody else as a gift.<?= ($gf = (int) setting('gift_fee')) ? ' Gift packing costs ' . rs($gf) . ' an order.' : '' ?> We don't tell them what is coming or show the price in the parcel, and your message goes on a card. You pay by UPI before we pack it, so the courier collects nothing from them. The courier may call or message them to deliver it.</p>
+<p>You can send an order to somebody else as a gift.<?= ($gf = (int) setting('gift_fee')) ? ' Gift packing costs ' . rs($gf) . ' an order.' : '' ?> We don't tell them what is coming or show the price in the parcel, and your message goes on a card. You pay <?= $online ? 'online' : 'by UPI' ?> before we pack it, so the courier collects nothing from them. The courier may call or message them to deliver it.</p>
 <h2>Parcel looks damaged?</h2>
 <p>Take photos before you open it and <a href="returns.php">tell us</a>.</p>
 
@@ -85,12 +87,13 @@ $names = ['returns' => 'Returns and refunds', 'shipping' => 'Shipping', 'privacy
 <li><b>If you review something you bought:</b> your stars and your words. We show them on the product page with your first name and city.</li>
 <li><b>Automatically:</b> your internet (IP) address, which we save with your order and use to block misuse.</li>
 <li><b>While you look around:</b> a random number your browser keeps, the page you are on, which products you open, how much is in your bag, the site you came from, the kind of device, and your IP address. We use it to count visitors, see which products people like and spot misuse. We do not put your name with it. We delete the IP address after <?= IP_DAYS ?> days and the rest after <?= VISIT_DAYS ?> days.</li></ul>
-<p>We do not ask for card details. Orders are paid in cash, and gifts by UPI.</p>
+<p><?= $online ? 'If you pay online, you do it on a page run by Cashfree Payments. We never see your card number, UPI PIN or bank password. Cashfree tells us that the money came, how it was paid and the bank reference.' : 'We do not ask for card details. Orders are paid in cash, and gifts by UPI.' ?></p>
 <h2>Why we use it</h2>
 <p>To deliver your order, talk to you about it, handle returns, stop fake orders and keep the records the law asks for. We do not sell your information or use it for ads.</p>
 <h2>Who else sees it</h2>
 <ul><li>The courier gets your name, address and phone number, so they can deliver.</li>
 <li>Some products are made and shipped by other makers who sell here. Their name is on the product page, next to "Banane wala". If you buy one, that maker gets your name, address, phone number and order, so they can send it, and nothing else.</li>
+<?= $online ? '<li>If you pay online, Cashfree Payments gets your name, mobile number, email if you gave it, and the amount. <a href="https://www.cashfree.com/privacypolicy" target="_blank" rel="noopener">Its own privacy policy</a> applies there.</li>' : '' ?>
 <li>The company that hosts our website stores the data for us.</li>
 <li>Our letters (fonts) load from Google, so Google sees your IP address when a page opens.</li>
 <li>If you message us on WhatsApp, WhatsApp's own privacy policy applies.</li>
@@ -108,7 +111,7 @@ $names = ['returns' => 'Returns and refunds', 'shipping' => 'Shipping', 'privacy
 <ul><li>You must be 18 or older. If you are younger, ask a parent to order.</li><li>Give a correct name, address and mobile number.</li>
 <li>We may cancel an order if the item is out of stock, the price was an obvious mistake, we can't reach you, or the order looks fake. If you have already paid, you get all of it back.</li></ul>
 <h2>Prices</h2>
-<p>Prices are in rupees and include all taxes. Any delivery charge is shown before you order.</p>
+<p>Prices are in rupees and include all taxes. Any delivery charge is shown before you order.<?= $online ? ' You can pay online, or in cash when it arrives.' : '' ?></p>
 <h2>Bargaining</h2>
 <ul><li>You get three offers for each product. After that, the wallet gives its last price.</li><li>An agreed price lasts 30 minutes. If it runs out before you order, the normal price comes back.</li><li>Nobody has to bargain. You can always pay the normal price.</li></ul>
 <h2>Mummy wala bill</h2>

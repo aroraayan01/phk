@@ -6,6 +6,7 @@ require __DIR__ . '/../../app/bootstrap.php';
 $in = api_in();
 $v = is_string($in['v'] ?? null) ? $in['v'] : '';
 if (!preg_match('/^[a-z0-9]{16,32}$/', $v)) json_out(['error' => 'Bad request'], 400);
+pay_sweep_later();
 $ua = (string) ($_SERVER['HTTP_USER_AGENT'] ?? '');
 if (me() || $ua === '' || preg_match('/bot|crawl|spider|slurp|preview|headless|lighthouse/i', $ua)) json_out(['done' => true]);
 

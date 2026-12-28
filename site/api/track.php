@@ -17,7 +17,8 @@ if (!$o) { note_attempt('track'); json_out(['error' => 'Order nahi mila. Number 
 if (($in['cancel'] ?? false) === true) {
     if (!in_array($o['status'], ['new', 'confirmed'], true)) json_out(['error' => 'Ab cancel nahi hoga. Order nikal chuka hai.'], 409);
     if ($err = move_order((int) $o['id'], 'cancelled', 'Customer')) json_out(['error' => $err], 409);
-    $o['status'] = 'cancelled';
+    if ($o['payment'] === 'online' && $o['paid_on'] === '') pay_close($o);   // closes the payment page. If the money had just come, it is written down and refunded
+    $o = q1('SELECT * FROM orders WHERE id = ?', [$o['id']]);
     send_mail(setting('notify_email'), "Order {$o['ref']} cancelled by the customer", "{$o['name']}, {$o['phone']}\n");
     if ($o['seller_id'] && ($e = qv('SELECT email FROM sellers WHERE id = ?', [$o['seller_id']]))) send_mail((string) $e, "Order {$o['ref']} was cancelled", "The customer cancelled it. Don't ship it.\n");
 }
@@ -82,8 +83,9 @@ json_out(['journey' => journey($o), 'link' => $o['status'] === 'shipped' || $o['
     'support' => setting('support_phone'), 'test' => (bool) $o['test'], 'by' => $o['seller_id'] ? (string) qv('SELECT name FROM sellers WHERE id = ?', [$o['seller_id']]) : '',
     'others' => $others, 'canReturn' => return_options($o), 'returnReason' => $o['return_reason'],
     'refund' => (int) $o['refund'], 'refundOn' => $o['refunded_on'] !== '' ? date('j M Y', strtotime($o['refunded_on'])) : '',
-    'why' => $why && $why['by_who'] !== 'Customer' ? $why['note'] : '', 'byShop' => $why && $why['by_who'] !== 'Customer', 'refused' => $o['status'] === 'delivered' ? return_refused($id) : null, 'part' => $o['split_from'],
+    'why' => $why && $why['by_who'] !== 'Customer' ? $why['note'] : '', 'byShop' => $why && !in_array($why['by_who'], ['Customer', TIME_OVER], true), 'refused' => $o['status'] === 'delivered' ? return_refused($id) : null, 'part' => $o['split_from'],
     'refundDue' => refund_by($o) !== '', 'refundDays' => max(1, (int) setting('refund_days')), 'cod' => $o['payment'] === 'cod', 'paid' => was_paid($o),
     'gift' => $o['gift'] ? ['name' => $o['gift_name'], 'phone' => $o['gift_phone'], 'note' => $o['gift_note'], 'fee' => (int) $o['gift_fee']] : null,
-    'pay' => gift_unpaid($o) && $o['status'] === 'new' ? ['amount' => gift_due($o), 'upi' => setting('upi_id')] : null,
+    'online' => pay_of($o) !== null,
+    'pay' => unpaid($o) && $o['status'] === 'new' ? ['amount' => gift_due($o)] + ($o['payment'] === 'online' ? ['online' => true, 'until' => date('g:i a', pay_until($o)), 'cash' => !$o['gift']] : ['upi' => setting('upi_id')]) : null,
     'bill' => !$o['test'] && $o['status'] !== 'confirmed' && in_array($o['status'], INVOICED, true) && was_paid($o), 'items' => array_map(fn($i) => array_diff_key($i, ['pid' => 1]), $items)]);

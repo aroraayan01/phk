@@ -25,7 +25,7 @@ $need = function (string $what) use ($sees) { if (!($sees[$what] ?? false)) json
 $amount = fn(int $rupees) => ['minor' => $rupees * 100, 'cur' => 'INR', 'text' => rs($rupees)];
 $img = fn(?string $p) => $p ? 'https://pagalhaikya.com/' . ltrim($p, '/') : '';
 const HUB_TONE = ['new' => 'new', 'confirmed' => 'act', 'shipped' => 'way', 'delivered' => 'done', 'return_asked' => 'new', 'cancelled' => 'off', 'returned' => 'off'];
-const HUB_GROUP = ['act' => "o.status IN ('new', 'confirmed', 'return_asked')", 'wait' => "o.payment = 'upi' AND o.paid_on = '' AND o.status = 'new'",
+const HUB_GROUP = ['act' => "o.status IN ('new', 'confirmed', 'return_asked') AND NOT " . NOT_PAID, 'wait' => "o.payment IN ('upi', 'online') AND o.paid_on = '' AND o.status = 'new'",
                    'way' => "o.status = 'shipped'", 'done' => "o.status IN ('delivered', 'cancelled', 'returned')"];
 $low = (int) setting('low_stock');
 $day = fn(string $s) => preg_match('/^\d{4}-\d{2}-\d{2}$/', $s) && strtotime($s) ? $s : '';
@@ -38,7 +38,7 @@ case 'summary':
     $n = fn(string $sql, array $a = []) => (int) qv($sql, $a);
     $todo = [];
     if ($sees['orders']) {
-        $todo[] = ['To confirm', $n("SELECT COUNT(*) FROM orders WHERE status = 'new' AND test = 0"), '/admin/orders.php?status=new', true];
+        $todo[] = ['To confirm', $n("SELECT COUNT(*) FROM orders WHERE status = 'new' AND test = 0 AND NOT " . NOT_PAID), '/admin/orders.php?status=new', true];
         $todo[] = ['To ship', $n("SELECT COUNT(*) FROM orders WHERE status = 'confirmed' AND test = 0"), '/admin/orders.php?status=confirmed', true];
         $todo[] = ['Returns asked', $n("SELECT COUNT(*) FROM orders WHERE status = 'return_asked' AND test = 0"), '/admin/orders.php?status=return_asked', true];
         foreach (to_do() as $k => [$label, $sql]) if ($k !== 'refund' || $sees['money']) $todo[] = [$label, $n("SELECT COUNT(*) FROM orders o WHERE $sql"), '/admin/orders.php?need=' . $k, true];
@@ -51,7 +51,7 @@ case 'summary':
     if (can('sellers', $u)) $todo[] = ['Seller applications', $n("SELECT COUNT(*) FROM sellers WHERE status = 'applied'"), '/admin/sellers.php?show=applied', true];
     if (can('marketing', $u)) $todo[] = ['Waiting for the shop to open', $n('SELECT COUNT(*) FROM waiting'), '/admin/waiting.php', false];
     $out = ['open' => setting('shop_open') === '1', 'todo' => array_map(fn($t) => ['label' => $t[0], 'n' => $t[1], 'path' => $t[2], 'hot' => $t[3]], $todo)];
-    if ($sees['orders']) $out['orders_today'] = $n('SELECT COUNT(*) FROM orders WHERE test = 0 AND created_at >= ?', [$today]);
+    if ($sees['orders']) $out['orders_today'] = $n('SELECT COUNT(*) FROM orders WHERE test = 0 AND created_at >= ? AND NOT ' . NOT_PAID, [$today]);
     if ($sees['money']) {
         $sum = fn(string $from) => [$amount($n('SELECT COALESCE(SUM(total), 0) FROM orders WHERE test = 0 AND ' . SOLD . ' AND created_at >= ?', [$from]))];
         $out['sales'] = [['Today', $sum($today)], ['Last 7 days', $sum($utc(date('Y-m-d', strtotime('-6 days'))))], ['This month', $sum($utc(date('Y-m-01')))]];
@@ -81,7 +81,7 @@ case 'orders':
     $rows = q(ORDER_ROW . ($where ? ' WHERE ' . implode(' AND ', $where) : '') . " ORDER BY o.id DESC LIMIT $limit", $args)->fetchAll();
     $out = ['orders' => array_map(fn($o) => ['ref' => $o['ref'], 'at' => strtotime($o['created_at'] . ' UTC'), 'when' => when($o['created_at']), 'name' => $o['name'] . ($o['gift'] ? ' (gift for ' . $o['gift_name'] . ')' : ''),
         'place' => trim($o['city'] . ' ' . $o['pincode']), 'what' => (string) $o['what'] . ($o['seller'] ? ' (seller: ' . $o['seller'] . ')' : ''),
-        'total' => $amount((int) $o['total']), 'status' => $o['status'], 'label' => (gift_unpaid($o) && $o['status'] === 'new' ? 'Gift, not paid yet' : STATUSES[$o['status']] ?? $o['status']),
+        'total' => $amount((int) $o['total']), 'status' => $o['status'], 'label' => (unpaid($o) && $o['status'] === 'new' ? ($o['payment'] === 'online' ? 'Not paid yet' : 'Gift, not paid yet') : STATUSES[$o['status']] ?? $o['status']),
         'tone' => HUB_TONE[$o['status']] ?? 'off', 'test' => (bool) $o['test'], 'path' => '/admin/order.php?ref=' . rawurlencode($o['ref'])], $rows), 'more' => count($rows) === $limit];
     break;
 
@@ -107,6 +107,7 @@ case 'order':
     }
     $notices = [];
     if ($o['test']) $notices[] = ['warn', 'Test order: placed while the shop was closed or by the team. Left out of reports.'];
+    if ($o['payment'] === 'online' && unpaid($o) && $o['status'] === 'new') $notices[] = ['warn', 'Waiting for ' . rs(gift_due($o)) . ' to be paid online. If it is not paid by ' . date('g:i a', pay_until($o)) . ', it cancels itself.'];
     if (gift_unpaid($o) && $o['status'] === 'new') $notices[] = ['warn', 'Gift: waiting for ' . rs(gift_due($o)) . ' by UPI before it can be confirmed. Record the payment in the Pagal Hai Kya admin.'];
     if ($o['status'] === 'return_asked') $notices[] = ['warn', 'The customer wants to return it' . ($o['return_reason'] !== '' ? ': ' . (RETURN_WHY[$o['return_reason']] ?? $o['return_reason']) : '') . ($o['want'] === 'exchange' ? ', and wants an exchange' : '') . '.'];
     if (in_array($o['status'], ['delivered'], true)) $notices[] = ['info', 'If the customer wants to return it, start the return in the Pagal Hai Kya admin: it asks which pieces are coming back.'];

@@ -19,6 +19,7 @@ A leather shop where you bargain with a talking wallet.
 
 ## Test it
     sh test/run.sh      (set PHP=/path/to/php if it is not on the PATH)
+    node test/cashfree.mjs 8199     a pretend Cashfree; start the shop with PHK_CF=http://127.0.0.1:8199 to try paying by hand
     sh test/walk.sh     every kind of login, a whole life of orders, returns, refunds, reviews, tracking, exchanges, help and customer login
 
 ## Backups
@@ -35,4 +36,4 @@ Locked out? Run `php bin/set-password.php "new password"`. With one login, the s
 - Fill in the Policies part of Settings, read the five pages, then tick "Show the policy pages".
 - Move the bargaining to the server: the lowest price is still visible to anyone who looks at the page's data. Orders below it are already refused.
 - Send yourself a test order and check that its email arrives.
-- Online payment is not built. Orders are cash on delivery. Gifts are paid by UPI first (UPI ID in Settings), and somebody records the payment on the order page. Courier steps are added by hand on the order page.
+- Online payment goes through Cashfree (`app/pay.php`). The owner pastes the keys in Settings; they are kept in `phk-data/cashfree.json`, not in the database or its backups. With test keys only the team sees it. Without keys, orders are cash on delivery, and gifts are paid by UPI by hand (UPI ID in Settings). Courier steps are added by hand on the order page.

@@ -1,7 +1,8 @@
 <?php
-/* POST: place an order. {once, items: [{id, colour, size, qty, price}], coupon, name, phone, email, pincode, line, landmark, city, state, gift, gift_name, gift_phone, gift_note}
+/* POST: place an order. {once, items: [{id, colour, size, qty, price}], coupon, name, phone, email, pincode, line, landmark, city, state, pay, gift, gift_name, gift_phone, gift_note}
    Prices are checked here: a bargained price counts only if it is at or above the product's lowest price.
-   A gift goes to gift_name at that address and is paid by UPI before it ships. name, phone and email are always the buyer's.
+   A gift goes to gift_name at that address and is paid before it ships. name, phone and email are always the buyer's.
+   pay: online or cod. An order to be paid online waits HOLD_MINUTES for its money (api/pay.php), then cancels itself.
    Items from different sellers become separate orders, one parcel each, placed together. */
 require __DIR__ . '/../../app/bootstrap.php';
 $in = api_in();
@@ -14,11 +15,16 @@ if ($test && !me()) json_out(['error' => 'Dukaan abhi khuli nahi hai. Thoda ruk.
 $once = $text('once', 64);
 if (!preg_match('/^[a-z0-9-]{16,64}$/', $once)) json_out(['error' => 'Bad request'], 400);
 if ($o = q1('SELECT ref, token FROM orders WHERE once = ?', [$once])) json_out($o + ['parcels' => (int) qv('SELECT COUNT(*) FROM orders WHERE basket = ?', [$once])]);
+// a gift is always paid first: online, or by UPI to the shop when Cashfree is not set up
+$wants = $text('pay', 10); $isGift = ($in['gift'] ?? false) === true;
+if ($wants === 'online' && !pay_online()) json_out(['error' => 'Online payment abhi band hai. Page phir se khol.'], 409);
+$how = $isGift ? (pay_online() ? 'online' : 'upi') : ($wants === 'online' ? 'online' : 'cod');
+if ($how === 'online' && !cf_keys()['live']) $test = true;   // pretend money
 if (!$test && too_many('order', 30, 60)) json_out(['error' => 'Bahut saare order ho gaye. Ek ghante baad try kar.'], 429);
 
 $phone = mobile($text('phone', 20));
 $a = ['name' => $text('name', 80), 'phone' => $phone, 'pincode' => $text('pincode', 6), 'line' => $text('line', 200), 'landmark' => $text('landmark', 100), 'city' => $text('city', 60), 'state' => $text('state', 60), 'email' => $text('email', 120)];
-$gift = ($in['gift'] ?? false) === true; $g = ['name' => $gift ? $text('gift_name', 80) : '', 'phone' => $gift ? mobile($text('gift_phone', 20)) : '', 'note' => $gift ? $text('gift_note', 300) : ''];
+$gift = $isGift; $g = ['name' => $gift ? $text('gift_name', 80) : '', 'phone' => $gift ? mobile($text('gift_phone', 20)) : '', 'note' => $gift ? $text('gift_note', 300) : ''];
 $bad = [];
 if ($gift && mb_strlen($g['name']) < 2) $bad['gift_name'] = 'Unka naam toh bata.';
 if ($gift && $g['phone'] === '') $bad['gift_phone'] = 'Unka 10 digit ka mobile number daal.';
@@ -39,7 +45,7 @@ if (!$want) json_out(['error' => 'Thaila khaali hai.'], 422);
 
 class Stop extends RuntimeException { public function __construct(string $m, public array $fix = [], public int $status = 409, public array $fields = []) { parent::__construct($m); } }
 try {
-    $made = transact(function () use ($want, $a, $once, $test, $code, $gift, $g) {
+    $made = transact(function () use ($want, $a, $once, $test, $code, $gift, $g, $how) {
         if ($o = q1('SELECT ref, token FROM orders WHERE once = ?', [$once])) return ['again' => $o];   // the same tap, sent twice at the same moment
         $items = []; $fix = []; $sub = 0; $taken = [];
         foreach ($want as $n => $w) {
@@ -84,12 +90,12 @@ try {
             $gfee = $k === 1 ? $fee : 0; $wrap = $gift && $k === 1 ? (int) setting('gift_fee') : 0; $sum = $gsub - $goff + $gfee + $wrap;
             $ref = new_ref(); $token = bin2hex(random_bytes(16));
             q('INSERT INTO orders (ref, token, once, basket, seller_id, name, phone, email, line, landmark, city, state, pincode, subtotal, coupon, discount, delivery, total, test, ip, eta, payment, gift, gift_fee, gift_name, gift_phone, gift_note) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)',
-                [$ref, $token, $k === 1 ? $once : "$once-$k", $once, $seller ?: null, $a['name'], $a['phone'], $a['email'], $a['line'], $a['landmark'], $a['city'], $a['state'], $a['pincode'], $gsub, $off ? $code : '', $goff, $gfee, $sum, (int) $test, ip(), $gift ? '' : eta_now(), $gift ? 'upi' : 'cod', (int) $gift, $wrap, $g['name'], $g['phone'], $g['note']]);
+                [$ref, $token, $k === 1 ? $once : "$once-$k", $once, $seller ?: null, $a['name'], $a['phone'], $a['email'], $a['line'], $a['landmark'], $a['city'], $a['state'], $a['pincode'], $gsub, $off ? $code : '', $goff, $gfee, $sum, (int) $test, ip(), $how === 'cod' ? eta_now() : '', $how, (int) $gift, $wrap, $g['name'], $g['phone'], $g['note']]);
             $id = (int) db()->lastInsertId();
             foreach ($rows as $r) q('INSERT INTO order_items (order_id, product_id, name, what, ckey, colour, size, img, qty, list_price, unit_price, fee, gst, hsn, sku) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)', [$id, ...$r]);
             q("INSERT INTO order_events (order_id, status, by_who) VALUES (?, 'new', 'Customer')", [$id]);
             foreach ($taken as $t) if ($t[5] === $seller) stock_log($t[0], $t[1], $t[2], -$t[3], $t[4], $test ? 'Test order' : 'Sold', $ref, 'Customer');
-            $out[] = ['ref' => $ref, 'token' => $token, 'seller' => $seller, 'rows' => $rows, 'total' => $sum, 'discount' => $goff, 'delivery' => $gfee, 'wrap' => $wrap];
+            $out[] = ['id' => $id, 'ref' => $ref, 'token' => $token];
         }
         return ['orders' => $out, 'taken' => $taken];
     });
@@ -99,19 +105,8 @@ try {
 if (isset($made['again'])) json_out($made['again'] + ['parcels' => (int) qv('SELECT COUNT(*) FROM orders WHERE basket = ?', [$once])]);
 note_attempt('order');
 
-$eta = $gift ? '' : eta_now(); $site = 'https://pagalhaikya.com'; $tag = $test ? '[Test] ' : '';
-$list = fn(array $o) => implode("\n", array_map(fn($i) => "- {$i[1]}, {$i[4]}" . ($i[5] !== '' ? ", size {$i[5]}" : '') . " x {$i[7]}: " . rs($i[9] * $i[7]), $o['rows']))
-    . ($o['discount'] ? "\nCoupon: -" . rs($o['discount']) : '') . ($o['delivery'] ? "\nDelivery: " . rs($o['delivery']) : '') . ($o['wrap'] ? "\nGift packing: " . rs($o['wrap']) : '') . "\nTotal: " . rs($o['total']) . ($gift ? ' (gift, paid by UPI before it ships)' : ' (cash on delivery)');
-$to = ($gift ? "GIFT for {$g['name']}, {$g['phone']}" : "{$a['name']}, {$a['phone']}") . "\n{$a['line']}" . ($a['landmark'] !== '' ? ", near {$a['landmark']}" : '') . "\n{$a['city']}, {$a['state']} {$a['pincode']}" . ($g['note'] !== '' ? "\n\nThe card says: {$g['note']}" : '');
-$from = $gift ? "\n\nBought by {$a['name']}, {$a['phone']}. It is a surprise, so talk to the buyer, never to {$g['name']}. Wait for the payment before you pack it." : '';
-foreach ($made['orders'] as $o) {
-    $seller = $o['seller'] ? q1('SELECT name, email FROM sellers WHERE id = ?', [$o['seller']]) : null;
-    send_mail(setting('notify_email'), $tag . "New order {$o['ref']}, " . rs($o['total']) . ($seller ? " ({$seller['name']})" : ''), $list($o) . "\n\n$to$from\n\n$site/admin/order.php?ref={$o['ref']}\n");
-    if ($seller) send_mail($seller['email'], $tag . "New order {$o['ref']} on Pagal Hai Kya", ($gift ? "You have a new gift order. It is a surprise, so don't contact the person it goes to. Pack it once the shop has the payment.\n\n" : "You have a new order to pack and ship.\n\n") . $list($o) . "\n\n$to\n\n$site/admin/order.php?ref={$o['ref']}\n");
-}
 $all = $made['orders'];
-send_mail($a['email'], "Order {$all[0]['ref']} mil gaya", "{$a['name']}, tera order mil gaya." . (count($all) > 1 ? ' Yeh ' . count($all) . ' parcel mein aayega.' : '') . ($gift ? "\n\n{$g['name']} ko surprise milega. Hum unhe kuch nahi batayenge.\n\nPaise pehle bhej de, unse cash nahi maangenge.\n" . how_to_pay(q1('SELECT * FROM orders WHERE ref = ?', [$all[0]['ref']])) : '') . "\n\n"
-    . implode("\n\n", array_map(fn($o) => (count($all) > 1 ? "Parcel {$o['ref']}\n" : '') . $list($o) . ($eta !== '' ? "\n" . date('j M', strtotime($eta)) . ' tak pahunch jana chahiye.' : '') . "\nDekh: $site/order.html?t={$o['token']}", $all)) . "\n\nPagal Hai Kya?\n");
+if ($how !== 'online') announce(array_column($all, 'id'));   // paid online: once the money is in, see pay_done()
 // stock that just dropped to its low number
 $low = [];
 foreach ($made['taken'] as [$pid, $ck, $sz, $qty, $after]) {
@@ -119,5 +114,5 @@ foreach ($made['taken'] as [$pid, $ck, $sz, $qty, $after]) {
     $at = low_at($own === null || $own === false ? null : (int) $own);
     if ($after <= $at && $after + $qty > $at) $low[] = qv('SELECT name FROM products WHERE id = ?', [$pid]) . " ($ck" . ($sz !== '' ? ", $sz" : '') . "): $after left";
 }
-if ($low && !$test) send_mail(setting('notify_email'), 'Running low: ' . count($low) . ' ' . (count($low) === 1 ? 'item' : 'items'), implode("\n", $low) . "\n\n$site/admin/inventory.php?show=low\n");
+if ($low && !$test) send_mail(setting('notify_email'), 'Running low: ' . count($low) . ' ' . (count($low) === 1 ? 'item' : 'items'), implode("\n", $low) . "\n\nhttps://pagalhaikya.com/admin/inventory.php?show=low\n");
 json_out(['ref' => $all[0]['ref'], 'token' => $all[0]['token'], 'parcels' => count($all)]);

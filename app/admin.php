@@ -7,8 +7,9 @@ function head(string $title, string $on = '', ?array $u = null): void
     header('X-Frame-Options: DENY'); header('Cache-Control: no-store'); header('Referrer-Policy: same-origin');
     $nav = []; $new = $asked = 0;
     if ($u) {
+        pay_sweep_later();
         $sid = seller_of($u);
-        $new = can('orders', $u) ? (int) qv("SELECT COUNT(*) FROM orders WHERE status IN ('new', 'return_asked') AND test = 0" . ($sid ? ' AND seller_id = ?' : ''), $sid ? [$sid] : []) : 0;
+        $new = can('orders', $u) ? (int) qv("SELECT COUNT(*) FROM orders WHERE status IN ('new', 'return_asked') AND test = 0 AND NOT " . NOT_PAID . ($sid ? ' AND seller_id = ?' : ''), $sid ? [$sid] : []) : 0;
         $asked = !$sid && can('orders', $u) ? (int) qv("SELECT COUNT(*) FROM tickets WHERE status = 'open' AND test = 0") : 0;
         if ($sid) $nav = ['' => 'Today', 'orders' => 'Orders', 'products' => 'Products', 'inventory' => 'Stock', 'earnings' => 'Payments', 'account' => 'Account'];
         else {
@@ -59,7 +60,7 @@ function orders_table(array $rows): void
     echo '<div class="scroll"><table><thead><tr><th>Order</th><th>Customer</th><th>Items</th><th class="n">Total</th><th>Status</th></tr></thead><tbody>';
     foreach ($rows as $o) {
         echo '<tr><td><a class="go" href="/admin/order.php?ref=', h($o['ref']), '">', h($o['ref']), '</a>', $o['test'] ? ' <span class="pill test">Test</span>' : '', $o['gift'] ? ' <span class="pill gift">Gift</span>' : '', '<br><small>', when($o['created_at']), '</small></td>',
-            '<td>', h($o['gift'] && me()['role'] === 'seller' ? $o['gift_name'] : $o['name']), '<br><small>', h($o['city']), '</small></td><td>', h($o['what']), $o['seller'] ? '<br><small>Seller: ' . h($o['seller']) . '</small>' : '', '</td><td class="n">', rs((int) $o['total']), '</td><td>', pill($o['status']), '</td></tr>';
+            '<td>', h($o['gift'] && me()['role'] === 'seller' ? $o['gift_name'] : $o['name']), '<br><small>', h($o['city']), '</small></td><td>', h($o['what']), $o['seller'] ? '<br><small>Seller: ' . h($o['seller']) . '</small>' : '', '</td><td class="n">', rs((int) $o['total']), '</td><td>', pill($o['status']), $o['status'] === 'new' && unpaid($o) ? '<br><small>Not paid yet</small>' : '', '</td></tr>';
     }
     echo '</tbody></table></div>';
 }

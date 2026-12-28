@@ -13,9 +13,9 @@ head('Today', '', $u); ?>
 <h1><?= $sid ? 'Hi, ' . h((string) qv('SELECT name FROM sellers WHERE id = ?', [$sid])) : 'Today' ?></h1>
 <?php if (can('orders', $u)): ?>
 <div class="nums">
-  <a href="/admin/orders.php?status=new"><b><?= $count("status = 'new'") ?></b>to confirm</a>
+  <a href="/admin/orders.php?status=new"><b><?= $count("status = 'new' AND NOT " . NOT_PAID) ?></b>to confirm</a>
   <a href="/admin/orders.php?status=confirmed"><b><?= $count("status = 'confirmed'") ?></b>to ship</a>
-  <a href="/admin/orders.php"><b><?= $count('created_at >= ?', [$day]) ?></b>orders today</a>
+  <a href="/admin/orders.php"><b><?= $count('created_at >= ? AND NOT ' . NOT_PAID, [$day]) ?></b>orders today</a>
   <?php if ($money): ?><a href="<?= $sid ? '/admin/earnings.php' : '/admin/reports.php' ?>"><b><?= rs($sold) ?></b>sold this month</a><?php else: ?><a href="/admin/orders.php?status=shipped"><b><?= $count("status = 'shipped'") ?></b>on the way</a><?php endif ?>
 </div>
 <?php if ($r = $count("status = 'return_asked'")): ?><p class="flash warn"><?= $r ?> <?= $r === 1 ? 'customer wants' : 'customers want' ?> to return an order. <a href="/admin/orders.php?status=return_asked">See returns</a></p><?php endif ?>

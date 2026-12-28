@@ -54,7 +54,7 @@ function refund_by(array $o): string { return in_array($o['status'], ['returned'
 
 function upi_ok(string $s): bool { return strlen($s) <= 60 && (bool) preg_match('/^[\w.\-]{2,}@[a-zA-Z]{2,}$/', $s); }
 // Can the customer still say where the refund should go?
-function upi_open(array $o): bool { return !$o['refund'] && $o['want'] === '' && can_refund($o); }
+function upi_open(array $o): bool { return !$o['refund'] && $o['want'] === '' && can_refund($o) && !pay_of($o); }   // online payments go back on their own way
 
 // The day it should arrive, in words. "Out for delivery" today beats the promised date, unless the team moved the date after that.
 function eta_say(array $o): string
@@ -88,7 +88,7 @@ function journey(array $o): array
     if ($out) $out[count($out) - 1]['state'] = 'now';
     $has = array_column($go, 'key'); $next = [];
     $order = eta_say($o); if ($order !== '' && $order !== 'aaj') $order .= ' tak';
-    if ($o['status'] === 'new') $next = [...(gift_unpaid($o) ? [['Tere paise aayenge', 'Uske baad hi pack karenge']] : []), ['Pack hoga', ''], ['Niklega', ''], ['Pahunchega', $order]];
+    if ($o['status'] === 'new') $next = [...(unpaid($o) ? [['Tere paise aayenge', 'Uske baad hi pack karenge']] : []), ['Pack hoga', ''], ['Niklega', ''], ['Pahunchega', $order]];
     if ($o['status'] === 'confirmed') $next = [['Niklega', ''], ['Pahunchega', $order]];
     if ($o['status'] === 'shipped') $next = [['Pahunchega', $order]];
     $last = $o['want'] === 'exchange' ? ['Naya wala niklega', ''] : ['Refund aayega', refund_by($o) !== '' ? day(refund_by($o)) . ' tak' : 'Maal milne ke ' . max(1, (int) setting('refund_days')) . ' working days mein'];
@@ -180,6 +180,7 @@ function order_move(array $o, string $to, array $u, array $in): ?string
     $note = $to === 'shipped' ? trim("$courier $track") : clip($v('why'), 200);
     if ($err = move_order($id, $to, $u['name'], $note, $v('restock') === '1')) return $err;
     log_act($u, "Moved {$o['ref']} to " . strtolower(STATUSES[$to]), $here);
+    if ($to === 'cancelled' && $o['payment'] === 'online' && $o['paid_on'] === '') pay_close($o);   // so nobody can still pay for it
     // moving an order back to fix a mistake tells nobody
     $forward = ['shipped' => ['new', 'confirmed'], 'delivered' => ['shipped'], 'cancelled' => ['new', 'confirmed'], 'returned' => ['return_asked']];
     if (in_array($o['status'], $forward[$to] ?? [], true)) tell_customer(q1('SELECT * FROM orders WHERE id = ?', [$id]), $to, $note);

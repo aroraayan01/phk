@@ -27,7 +27,14 @@ if (is_post()) {
             foreach ($all as $x) if ($e = qv('SELECT s.email FROM orders o JOIN sellers s ON s.id = o.seller_id WHERE o.id = ?', [$x['id']])) send_mail((string) $e, "Gift {$x['ref']} is paid", "You can pack and ship it now.\n\nhttps://pagalhaikya.com/admin/order.php?ref={$x['ref']}\n");
         }
         flash($o['status'] === 'new' ? 'Payment recorded. You can confirm and pack it now.' : 'Payment recorded. This order was cancelled, so it has to be refunded.');
+    } elseif (post('do') === 'check' && !$sid && $o['payment'] === 'online' && $o['paid_on'] === '') {
+        $s = ''; foreach (q("SELECT * FROM payments WHERE basket = ? AND status <> 'EXTRA' ORDER BY id DESC", [$o['basket']])->fetchAll() as $p) $s = pay_check($p) ?: 'none';
+        $now = q1('SELECT * FROM orders WHERE id = ?', [$id]); flash(was_paid($now) ? 'The money is in.' : ($s === 'none' ? 'Cashfree did not answer. Try again in a minute.' : 'Not paid yet.'), was_paid($now) ? 'ok' : 'warn');
+    } elseif (post('do') === 'cashfree' && can('money', $u) && !$sid) {
+        $amt = (int) preg_replace('/\D/', '', post('amount')); $err = pay_refund($o, $amt, $u['name']);
+        flash($err ?? rs($amt) . ' is on its way back to the customer. It takes the bank 5 to 7 working days.', $err ? 'bad' : 'ok'); if (!$err) log_act($u, 'Refunded ' . rs($amt) . " on {$o['ref']} through Cashfree", $here);
     } elseif (post('do') === 'refund' && can('money', $u) && !$sid) {
+        if (refund_row($id)) { flash('This was already refunded through Cashfree.', 'bad'); redirect($here); }
         if (!can_refund($o)) { flash('There is nothing to refund. The customer never paid for this one.', 'bad'); redirect($here); }
         $amt = (int) preg_replace('/\D/', '', post('amount')); $on = preg_match('/^\d{4}-\d{2}-\d{2}$/', post('on')) ? post('on') : date('Y-m-d');
         if ($amt < 1 || $amt > (int) $o['total']) flash('The refund must be between ₹1 and the order total, ' . rs((int) $o['total']) . '.', 'bad');
@@ -93,7 +100,7 @@ $seller = $o['seller_id'] ? q1('SELECT * FROM sellers WHERE id = ?', [$o['seller
 $others = $o['basket'] !== '' ? q("SELECT ref, seller_id, split_from FROM orders WHERE basket = ? AND id <> ? AND ref <> ? AND (split_from = '' OR split_from = ?)" . ($sid ? ' AND seller_id = ?' : ''), [$o['basket'], $id, $o['split_from'], $o['ref'], ...($sid ? [$sid] : [])])->fetchAll() : [];
 $parts = array_filter($others, fn($x) => $x['split_from'] !== ''); $others = array_filter($others, fn($x) => $x['split_from'] === '');
 $moves = MOVES[$o['status']]; $order = array_keys(STATUSES); $back = fn($to) => !in_array($to, ['cancelled', 'returned'], true) && array_search($to, $order) < array_search($o['status'], $order);
-$gift = (bool) $o['gift']; $wait = gift_unpaid($o); $for = $gift ? ['name' => $o['gift_name'], 'phone' => $o['gift_phone']] : ['name' => $o['name'], 'phone' => $o['phone']];
+$gift = (bool) $o['gift']; $wait = unpaid($o); $online = $o['payment'] === 'online'; $for = $gift ? ['name' => $o['gift_name'], 'phone' => $o['gift_phone']] : ['name' => $o['name'], 'phone' => $o['phone']];
 if ($wait) $moves = array_diff($moves, ['confirmed', 'shipped']);
 $mark = MARK;
 $fees = array_sum(array_column($items, 'fee'));
@@ -119,7 +126,7 @@ head($o['ref'], 'orders', $u); ?>
         <?php if ($o['discount']): ?><tr class="cost"><td></td><td>Coupon <?= h($o['coupon']) ?></td><td></td><td class="n">-<?= rs((int) $o['discount']) ?></td></tr><?php endif ?>
         <?php if ($o['gift_fee']): ?><tr class="cost"><td></td><td>Gift packing</td><td></td><td class="n"><?= rs((int) $o['gift_fee']) ?></td></tr><?php endif ?>
         <tr class="cost"><td></td><td>Delivery</td><td></td><td class="n"><?= $o['delivery'] ? rs((int) $o['delivery']) : 'Free' ?></td></tr>
-        <tr class="sum cost"><td></td><td><?= $gift && $o['payment'] === 'upi' ? ($wait ? 'Not paid yet' : 'Paid by UPI on ' . date('j M', strtotime($o['paid_on'])) . ', collect nothing') : '' ?><?= $gift && $o['payment'] === 'upi' ? '' : ($o['payment'] !== 'cod' ? 'Already paid, collect nothing' : (in_array($o['status'], ['cancelled', 'returned'], true) ? 'Total' : (was_paid($o) ? 'Paid in cash' : 'Collect in cash'))) ?></td><td></td><td class="n"><?= rs((int) $o['total']) ?></td></tr></tbody></table>
+        <tr class="sum cost"><td></td><td><?= $online || $o['payment'] === 'upi' ? ($wait ? 'Not paid yet' : 'Paid ' . ($online ? 'online' : 'by UPI') . ' on ' . date('j M', strtotime($o['paid_on'])) . ', collect nothing') : '' ?><?= $online || $o['payment'] === 'upi' ? '' : ($o['payment'] !== 'cod' ? 'Already paid, collect nothing' : (in_array($o['status'], ['cancelled', 'returned'], true) ? 'Total' : (was_paid($o) ? 'Paid in cash' : 'Collect in cash'))) ?></td><td></td><td class="n"><?= rs((int) $o['total']) ?></td></tr></tbody></table>
       <div class="printonly"><p>Deliver to</p></div>
       <p class="addr"><b><?= h($for['name']) ?></b><br><?= h($o['line']) ?><?= $o['landmark'] !== '' ? '<br>Near ' . h($o['landmark']) : '' ?><br><?= h($o['city']) ?>, <?= h($o['state']) ?> <?= h($o['pincode']) ?><br><?= h($for['phone']) ?><?= $o['email'] !== '' && !$sid && !$gift ? '<span class="noprint"><br>' . h($o['email']) . '</span>' : '' ?></p>
       <?php if ($gift && $o['gift_note'] !== ''): ?><p class="says"><small>Write this on the card</small><br><b><?= h($o['gift_note']) ?></b></p><?php endif ?>
@@ -131,13 +138,16 @@ head($o['ref'], 'orders', $u); ?>
     <?php endif ?>
   </section>
   <aside class="noprint">
-    <?php if ($wait && !$sid && in_array($o['status'], ['new', 'cancelled'], true)): $due = $o['status'] === 'new' ? gift_due($o) : (int) $o['total']; ?>
+    <?php if ($online && $wait && !$sid && in_array($o['status'], ['new', 'cancelled'], true)): ?>
+    <form method="post" class="card"><h2>Payment</h2><?= csrf_field() ?><input type="hidden" name="do" value="check">
+      <p><?= $o['status'] === 'new' ? 'Waiting for <b>' . rs(gift_due($o)) . '</b> to be paid online. If it is not paid by ' . date('g:i a', pay_until($o)) . ', the order cancels itself and the pieces go back on sale.' : 'It was never paid.' ?></p><button class="btn">Ask Cashfree again</button></form>
+    <?php elseif ($wait && !$sid && in_array($o['status'], ['new', 'cancelled'], true)): $due = $o['status'] === 'new' ? gift_due($o) : (int) $o['total']; ?>
     <form method="post" class="card"><h2>Payment</h2><?= csrf_field() ?><input type="hidden" name="do" value="paid">
       <p><?= $o['status'] === 'new' ? 'Waiting for <b>' . rs($due) . '</b> from ' . h($o['name']) . ($due > (int) $o['total'] ? ', for all the parcels of this checkout' : '') . '. Check your bank or UPI app before you press this.' : 'If ' . h($o['name']) . ' had already sent the ' . rs($due) . ', record it here so it can be refunded.' ?></p>
       <?php if ($o['status'] === 'new' && setting('upi_id') === ''): ?><p><small>There is no UPI ID in Settings, so the buyer is waiting for you to send payment details. The WhatsApp button starts that message.</small></p><?php endif ?>
       <div class="pair"><?= field('Came on', 'on', date('Y-m-d'), 'type="date" max="' . date('Y-m-d') . '" required') ?><?= field('Reference', 'how', '', 'maxlength="120" placeholder="Optional"') ?></div><button class="btn red">Payment received</button></form>
     <?php endif ?>
-    <div class="card"><h2>Next step</h2><?= $wait && $o['status'] === 'new' ? '<p>' . ($sid ? 'The shop is waiting for the payment. You can pack it after that.' : 'It can be confirmed once the payment is recorded.') . '</p>' : '' ?>
+    <div class="card"><h2>Next step</h2><?= $wait && $o['status'] === 'new' ? '<p>' . ($sid ? 'The shop is waiting for the payment. You can pack it after that.' : ($online ? 'It can be confirmed once the money is in.' : 'It can be confirmed once the payment is recorded.')) . '</p>' : '' ?>
       <?php if ($o['status'] === 'returned' && $o['want'] === 'exchange' && $o['exchange_ref'] === ''): ?>
       <form method="post" class="step"><?= csrf_field() ?><input type="hidden" name="do" value="exchange"><p>The old one is back. Send <b><?= h($wants . ($o['want_size'] !== '' ? ', size ' . $o['want_size'] : '')) ?></b>.</p><button class="btn red">Make the replacement order</button></form>
       <?php elseif (!$moves): ?><p>This order is closed.</p><?php endif;
@@ -169,9 +179,20 @@ head($o['ref'], 'orders', $u); ?>
     <form method="post" class="card"><h2>Delivery date</h2><?= csrf_field() ?><input type="hidden" name="do" value="eta"><?= $late ? '<p class="flash warn">Late. It should have arrived by ' . date('j M', strtotime($o['eta'])) . '.</p>' : '' ?>
       <?= field('Should arrive by', 'eta', $late ? '' : $o['eta'], 'type="date" min="' . date('Y-m-d') . '"', 'The customer sees it. A later date also emails them.') ?><button class="btn">Save date</button></form>
     <?php endif ?>
-    <?php if (can('money', $u) && !$sid && can_refund($o)): $due = refund_due($o); ?>
+    <?php $by = refund_by($o); $sent = refund_row($id); $via = pay_of($o);
+    if (can('money', $u) && !$sid && $sent): ?>
+    <div class="card"><h2>Refund</h2><p class="flash"><b><?= rs((int) $sent['amount']) ?></b> sent through Cashfree on <?= when($sent['at'], 'j M Y') ?>.</p>
+      <p><?= ['SUCCESS' => 'Cashfree says it is done.' . ($sent['arn'] !== '' ? ' Bank reference ' . h($sent['arn']) . '.' : ''), 'SENDING' => 'Cashfree has not answered yet. The shop keeps asking. Don\'t send it another way.', 'ONHOLD' => 'Cashfree is holding it. This usually means your Cashfree balance is too low.', 'PENDING_APPROVAL' => 'Somebody has to approve it in the Cashfree dashboard.'][$sent['status']] ?? 'Cashfree is working on it.' ?></p></div>
+    <?php elseif (can('money', $u) && !$sid && can_refund($o) && $via && !$o['refund']): $due = refund_due($o); ?>
+    <form method="post" class="card" onsubmit="return confirm('Send this refund now? It cannot be called back.')"><h2>Refund</h2><?= csrf_field() ?><input type="hidden" name="do" value="cashfree">
+      <?php if ($by !== ''): ?><p class="flash <?= $by < date('Y-m-d') ? 'bad' : 'warn' ?>">Promised by <b><?= date('j M', strtotime($by)) ?></b><?= $by < date('Y-m-d') ? ', which has passed' : '' ?>.</p><?php endif ?>
+      <p><small>Cashfree sends it back to the UPI, card or bank it came from.<?= $due < (int) $o['total'] ? ' The delivery' . ($o['gift_fee'] ? ' and gift packing' : '') . ' charge is left out, as the returns policy says.' : '' ?></small></p>
+      <?= field('Amount (₹)', 'amount', $due, 'inputmode="numeric" required') ?><button class="btn red">Send the refund</button></form>
+    <details class="card"><summary>Refunded some other way?</summary><form method="post"><?= csrf_field() ?><input type="hidden" name="do" value="refund"><p><small>Only if you already sent the money yourself. This just writes it down.</small></p>
+      <div class="pair"><?= field('Amount (₹)', 'amount', $due, 'inputmode="numeric" required') ?><?= field('Sent on', 'on', date('Y-m-d'), 'type="date" required') ?></div><?= field('How', 'how', '', 'maxlength="120" placeholder="UPI, reference 4012..."') ?><button class="btn">Save refund</button></form></details>
+    <?php elseif (can('money', $u) && !$sid && can_refund($o)): $due = refund_due($o); ?>
     <form method="post" class="card"><h2>Refund</h2><?= csrf_field() ?><input type="hidden" name="do" value="refund">
-      <?php if (($by = refund_by($o)) !== ''): ?><p class="flash <?= $by < date('Y-m-d') ? 'bad' : 'warn' ?>">Promised by <b><?= date('j M', strtotime($by)) ?></b><?= $by < date('Y-m-d') ? ', which has passed' : '' ?>. <?= $o['refund_to'] === '' ? 'They have not given a UPI ID yet.' : '' ?></p><?php endif ?>
+      <?php if ($by !== ''): ?><p class="flash <?= $by < date('Y-m-d') ? 'bad' : 'warn' ?>">Promised by <b><?= date('j M', strtotime($by)) ?></b><?= $by < date('Y-m-d') ? ', which has passed' : '' ?>. <?= $o['refund_to'] === '' ? 'They have not given a UPI ID yet.' : '' ?></p><?php endif ?>
       <?php if ($o['refund']): ?><p class="flash">Refunded <b><?= rs((int) $o['refund']) ?></b> on <?= h(date('j M Y', strtotime($o['refunded_on']))) ?><?= $o['refund_note'] !== '' ? ', ' . h($o['refund_note']) : '' ?>.</p><p><small>Saving again replaces it.</small></p><?php endif ?>
       <p><small><?= $gift ? 'The money goes back to the buyer' : 'Cash on delivery money comes back' ?> by UPI or bank transfer. Send it first, then write it down here.<?= $due < (int) $o['total'] ? ' The delivery' . ($o['gift_fee'] ? ' and gift packing' : '') . ' charge is left out, as the returns policy says.' : '' ?></small></p>
       <div class="pair"><?= field('Amount (₹)', 'amount', $o['refund'] ?: $due, 'inputmode="numeric" required') ?><?= field('Sent on', 'on', $o['refunded_on'] ?: date('Y-m-d'), 'type="date" required') ?></div>

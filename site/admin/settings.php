@@ -9,6 +9,21 @@ if (is_post() && post('do') === 'mail') {
     else flash('The server refused to send it. Ask whoever runs the hosting to check that this account can send email.', 'bad');
     redirect('/admin/settings.php');
 }
+if (is_post() && post('do') === 'cashfree') {   // where the money goes, so only the owner
+    if ($u['role'] !== 'owner') { flash('Only the owner can change the payment keys.', 'bad'); redirect('/admin/settings.php'); }
+    $was = cf_keys(); $k = ['id' => post('cf_id'), 'secret' => post('cf_secret') !== '' ? post('cf_secret') : ($was['secret'] ?? ''), 'live' => post('cf_live') === '1', 'on' => post('cf_on') === '1'];
+    $kind = fn(string $w) => (bool) preg_match($w === 'test' ? '/^TEST|_test_/' : '/_prod_/', $k['id'] . ' ' . $k['secret']) ;
+    $err = match (true) {
+        $k['id'] === '' || $k['secret'] === '' => 'Fill in both the App ID and the secret key.',
+        !preg_match('/^[\x21-\x7e]{6,200}$/', $k['id']) || !preg_match('/^[\x21-\x7e]{6,300}$/', $k['secret']) => 'Those keys do not look right. Copy them again from Cashfree.',
+        $k['live'] && $kind('test') => 'Those are test keys. Choose "Test", or paste the live ones.',
+        !$k['live'] && $kind('live') => 'Those are live keys. Choose "Live", or paste the test ones.', default => '' };
+    if ($err === '') { [$code] = cf('GET', '/orders/phk-key-check', null, $k); if (!in_array($code, [200, 404], true)) $err = in_array($code, [401, 403], true) ? 'Cashfree does not accept those keys. Check that the App ID and the secret belong together.' : 'Cashfree did not answer, so the keys could not be checked. Try again in a minute.'; }
+    if ($err === '' && !cf_save($k)) $err = 'The server could not save the keys.';
+    if ($err === '') log_act($u, 'Changed the Cashfree settings (' . ($k['live'] ? 'live' : 'test') . ', ' . ($k['on'] ? 'on' : 'off') . ')', '/admin/settings.php');
+    flash($err !== '' ? "$err Nothing was saved." : 'Cashfree accepted the keys. ' . (!$k['on'] ? 'Online payment is off.' : ($k['live'] ? 'Customers can pay online now.' : 'Only your team can try it, with pretend money.')), $err !== '' ? 'bad' : 'ok');
+    redirect('/admin/settings.php');
+}
 if (is_post()) {
     $new = ['shop_open' => post('shop_open') === '1' ? '1' : '0', 'support_phone' => $phone(post('support_phone')), 'waiting_list' => post('waiting_list') === '1' ? '1' : '0', 'blocked_pins' => preg_replace('/[^0-9,]/', '', post('blocked_pins'))];
     foreach (['delivery_fee', 'gift_fee', 'free_over', 'return_days', 'refund_days'] as $k) $new[$k] = (string) (int) preg_replace('/\D/', '', post($k));
@@ -44,7 +59,7 @@ head('Settings', 'settings', $u); ?>
     <div class="pair"><?= field('Delivery charge (₹)', 'delivery_fee', setting('delivery_fee'), 'inputmode="numeric"', '0 means free.') ?><?= field('Free above (₹)', 'free_over', setting('free_over'), 'inputmode="numeric"', '0 means no limit.') ?></div>
     <?= field("Pincodes you don't deliver to", 'blocked_pins', setting('blocked_pins'), 'placeholder="744, 682555"', 'Separate with commas. 744 blocks every pincode that starts with 744.') ?></div>
   <div class="card"><h2>Gifts</h2>
-    <p>The buyer pays by UPI before a gift ships, so the courier never asks the person who gets it for money.</p>
+    <p>The buyer pays before a gift ships, so the courier never asks the person who gets it for money.<?= pay_online() ? ' They pay online, so the UPI ID below is only used if you turn online payment off.' : '' ?></p>
     <div class="pair"><?= field('Gift packing (₹)', 'gift_fee', setting('gift_fee'), 'inputmode="numeric"', 'Added once per checkout. 0 means free.') ?><?= field('Your UPI ID', 'upi_id', setting('upi_id'), 'maxlength="60" placeholder="name@bank" autocomplete="off"', 'Gift buyers see it on their order page. Empty: you send them the details on WhatsApp.') ?></div></div>
   <div class="card"><h2>Contact</h2>
     <div class="pair"><?= field('WhatsApp number', 'support_phone', setting('support_phone'), 'inputmode="tel"', 'Customers can message this from their order page.') ?><?= field('Support email', 'support_email', setting('support_email'), 'type="email"', 'Shown on the contact page.') ?></div>
@@ -72,5 +87,17 @@ head('Settings', 'settings', $u); ?>
     <p><small><?= $live ? 'Customers can see them now.' : 'Only your team can see them now.' ?></small></p></div>
   <button class="btn red">Save settings</button>
 </form>
+<?php if ($u['role'] === 'owner'): $k = cf_keys(); ?>
+<form method="post" class="narrow gap" id="cashfree"><?= csrf_field() ?><input type="hidden" name="do" value="cashfree">
+  <div class="card"><h2>Online payment</h2>
+    <?php if ($k): ?><p class="flash <?= $k['on'] && $k['live'] ? '' : 'warn' ?>"><?= !$k['on'] ? 'Off. Customers can only pay cash on delivery.' : ($k['live'] ? 'On. Customers can pay by UPI, card and net banking.' : 'Test keys. Only people signed in here can see it, and no real money moves.') ?></p><?php endif ?>
+    <p>In the <a href="https://merchant.cashfree.com" target="_blank" rel="noopener">Cashfree dashboard</a>, open Payment Gateway, then Developers, then API Keys.</p>
+    <div class="pair"><?= field('App ID', 'cf_id', $k['id'] ?? '', 'maxlength="200" autocomplete="off" spellcheck="false" required') ?><?= field('Secret key', 'cf_secret', '', 'type="password" maxlength="300" autocomplete="new-password"' . ($k ? ' placeholder="Saved, ends in ' . h(substr($k['secret'], -4)) . '"' : ' required'), $k ? 'Leave it empty to keep the saved one.' : 'Kept outside the website and out of the backups.') ?></div>
+    <label class="f"><span>These keys are</span><select name="cf_live"><option value="0">Test, pretend money</option><option value="1" <?= $k && $k['live'] ? 'selected' : '' ?>>Live, real money</option></select></label>
+    <label class="check"><input type="checkbox" name="cf_on" value="1" <?= !$k || $k['on'] ? 'checked' : '' ?>> Offer online payment at checkout</label>
+    <p><small>For live payments, Cashfree must first approve <b>https://pagalhaikya.com</b> under Developers, Whitelisting. To hear about refunds sooner, add <b>https://pagalhaikya.com/api/cashfree.php</b> under Developers, Webhooks.</small></p>
+    <button class="btn red">Check and save</button></div>
+</form>
+<?php endif ?>
 <form method="post" id="mailtest"><?= csrf_field() ?><input type="hidden" name="do" value="mail"></form>
 <?php foot();
